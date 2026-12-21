@@ -1,0 +1,632 @@
+#!/usr/bin/env python3
+"""Black-box checks for the portable ICM kit, using only disposable copies."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+KIT = Path(__file__).resolve().parents[1]
+ICM = KIT / "scripts/icm.py"
+FIXTURES = KIT / "evals/fixtures"
+
+
+def invoke(script, *args):
+    return subprocess.run([sys.executable, "-IB", str(script), *map(str, args)],
+                          text=True, capture_output=True, timeout=15, encoding="utf-8")
+
+
+def tree(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes()
+            for p in root.rglob("*") if p.is_file()}
+
+
+class Portable(unittest.TestCase):
+    fixtures = FIXTURES
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.root = self.base / "My project"
+        self.root.mkdir()
+
+    def cli(self, verb, *args, code=0):
+        result = invoke(ICM, verb, self.root, *args)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        self.assertFalse(result.stderr)
+        return json.loads(result.stdout)
+
+    def test_init(self):
+        self.cli("init")
+        starter = tree(self.root)
+        self.assertEqual(set(starter), {"AGENTS.md", "ICM-HANDOFF.md"})
+        self.assertIn(b"ICM-HANDOFF.md", starter["AGENTS.md"])
+        self.assertNotIn(str(self.root).encode(), b"".join(starter.values()))
+        self.cli("init")
+        self.assertEqual(tree(self.root), starter)
+        self.root = self.base / "copy"
+        self.root.mkdir()
+        self.cli("init")
+        self.assertEqual(tree(self.root), starter)
+
+    def test_conflict(self):
+        (self.root / "AGENTS.md").write_bytes(b"# Own rules\r\n")
+        home = self.root / "HANDOFF.md"
+        home.write_text("User's record.\n")
+        before = tree(self.root)
+        self.cli("init", code=2)
+        self.assertEqual(tree(self.root), before)
+        self.cli("init", "--adopt", "HANDOFF.md")
+        self.assertTrue((self.root / "AGENTS.md").read_bytes().startswith(before["AGENTS.md"]))
+        self.assertTrue(home.read_bytes().startswith(before["HANDOFF.md"]))
+        self.assertEqual(set(tree(self.root)), set(before))
+
+    def test_move(self):
+        self.cli("init")
+        rev = self.cli("handoff")["revision"]
+        work = self.root / "draft.md"
+        work.write_text("Version one")
+        args = ["--expect", rev, "--goal", "Print labels", "--progress", "Proof read",
+                "--next", "Send to reviewer", "--file", "draft.md"]
+        self.cli("handoff", *args)
+        self.cli("handoff", *args, code=2)
+        saved = tree(self.root)
+        self.assertIn(b"Print labels", saved["ICM-HANDOFF.md"])
+        self.root = shutil.copytree(self.root, self.base / "unrelated name")
+        self.assertEqual(self.cli("handoff")["status"], "paused")
+        self.assertEqual(self.cli("pack")["files"], ["AGENTS.md", "ICM-HANDOFF.md", "draft.md"])
+        (self.root / "draft.md").write_text("Version two")
+        self.assertEqual(self.cli("handoff")["changed"], ["draft.md"])
+        self.assertEqual(tree(self.root)["ICM-HANDOFF.md"], saved["ICM-HANDOFF.md"])
+        self.root = self.base / "reused"
+        self.root.mkdir()
+        self.cli("init")
+        self.assertNotIn(b"Print labels", b"".join(tree(self.root).values()))
+
+    def test_museum(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        self.cli("init")
+        label, sheet, audio = "01_label", "02_print", "audio"
+        packet = self.cli("pack", label)
+        self.assertEqual(packet["files"], ["AGENTS.md", "ICM-HANDOFF.md",
+                                          "01_label/CONTEXT.md", "claims/count.md"])
+        blocked = self.cli("check", sheet, code=1)
+        self.assertEqual(blocked["status"], "blocked")
+        for stage in [label, sheet, audio]:
+            self.approve(stage)
+        (self.root / "claims/count.md").write_text("Erratum: 34,800 nesting pairs.\n")
+        self.assertEqual(self.cli("check", label, code=1)["status"], "stale")
+        self.assertEqual(self.cli("check", sheet, code=1)["status"], "blocked")
+        self.assertEqual(self.cli("check", audio)["status"], "current")
+        (self.root / label / "output/label.md").write_text("34,800 nesting pairs\n")
+        self.approve(label)
+        self.assertEqual(self.cli("check", sheet, code=1)["status"], "stale")
+
+    def approve(self, stage):
+        revision = self.cli("check", stage, code=1)["revision"]
+        approved = self.cli("check", stage, "--expect", revision, "--record", "pass",
+                            "--by", "Curator: checked the proof")
+        self.assertEqual(approved["status"], "current")
+
+    def test_quotes(self):
+        raw = self.root / "sources/raw"
+        raw.mkdir(parents=True)
+        (raw / "s1.txt").write_text("今日は晴れです。 cafe\u0301 costs −5.2. Design smart systems.")
+        for quote, expected in [("今日は晴れです", 0), ("全く別の嘘の引用", 1), ("...", 1),
+                                ("café", 0), ("art", 1), ("5.2", 1), ("-5.2", 0)]:
+            with self.subTest(quote=quote):
+                (self.root / "note.md").write_text(f'"{quote}" (s1)\n')
+                run = invoke(KIT / "scripts/quotes.py", self.root)
+                self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
+
+    def test_links(self):
+        node = self.root / "process.md"
+        for decl in ('consumes: ["one.md", "two.md"] # ignore.md',
+                     "produces:\n  - one.md\n  - two.md",
+                     "consumes: # inputs\n  - 'one.md'\n  # other.md\n  - two.md"):
+            with self.subTest(decl=decl):
+                node.write_text("---\n" + decl + "\n---\n")
+                run = invoke(KIT / "scripts/links.py", self.root)
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                self.assertIn("one.md", run.stdout)
+                self.assertIn("two.md", run.stdout)
+                self.assertIn("2 broken", run.stdout)
+        node.write_text("## Inputs\n- Working (this run): `later.md` (see reference doc)\n"
+                        "- Reference (every run): `now.md`\n")
+        run = invoke(KIT / "scripts/links.py", self.root)
+        self.assertIn("now.md", run.stdout)
+        self.assertNotIn("later.md", run.stdout)
+
+    def test_dirty_code(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        source = self.root / "billing.py"
+        source.write_text("places = 2\n")
+        stage = self.root / "01_label"
+        spec = stage / "CONTEXT.md"
+        spec.write_text(spec.read_text().replace("claims/count.md", "billing.py"))
+        verdict = stage / "output/check.md"
+        verdict.write_text("pass\n")
+        self.assertEqual(self.cli("check", "01_label", code=1)["status"], "unverified")
+        verdict.unlink()
+        self.approve("01_label")
+        old = self.cli("check", "01_label")
+        source.write_text("places = 3\n")
+        self.assertEqual(self.cli("check", "01_label", code=1)["status"], "stale")
+        self.cli("check", "01_label", "--record", "pass", "--expect", old["revision"],
+                 "--by", "Old review", code=2)
+        source.unlink()
+        self.assertEqual(self.cli("check", "01_label", code=1)["status"], "missing")
+
+    def test_completed_stage(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        self.cli("init")
+        self.approve("01_label")
+        self.approve("02_print")
+        self.cli("handoff", "--goal", "Print", "--progress", "Printed", "--next", "Archive",
+                 "--expect", self.cli("handoff", "--file", "02_print/output/sheet.md")["revision"],
+                 "--by", "Editor",
+                 "--finish", "--file", "02_print/output/sheet.md")
+        self.assertEqual(self.cli("handoff")["status"], "finished")
+        (self.root / "claims/count.md").write_text("34,800 pairs\n")
+        self.assertEqual(self.cli("handoff")["status"], "stale")
+
+    def test_competing(self):
+        self.cli("init")
+        rev = self.cli("handoff")["revision"]
+        def save(i):
+            return invoke(ICM, "handoff", self.root, "--expect", rev, "--goal", f"Writer {i}",
+                          "--next", "Continue", "--progress", "In progress")
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            runs = list(pool.map(save, range(5)))
+        self.assertEqual(sorted(r.returncode for r in runs), [0, 2, 2, 2, 2])
+        winner = next(i for i, r in enumerate(runs) if r.returncode == 0)
+        self.assertIn(f"Writer {winner}", (self.root / "ICM-HANDOFF.md").read_text())
+
+    def interrupt(self, verb, *args):
+        # Interrupt just before the final atomic rename in an independent process.
+        fault = ("import os,runpy,sys; os.replace=lambda *a: os._exit(72); "
+                 "sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')")
+        run = subprocess.run([sys.executable, "-IB", "-c", fault, str(ICM), verb,
+                              str(self.root), *args], timeout=10)
+        self.assertEqual(run.returncode, 72)
+
+    def test_interrupted(self):
+        self.cli("init")
+        rev = self.cli("handoff")["revision"]
+        before = tree(self.root)
+        self.interrupt("handoff", "--expect", rev, "--goal", "Example",
+                       "--progress", "Draft", "--next", "Read")
+        for name, original in before.items():
+            self.assertEqual((self.root / name).read_bytes(), original)
+        self.assertEqual(self.cli("handoff")["revision"], rev)
+        self.assertTrue(self.cli("handoff")["drafts"])
+
+    def test_boundaries(self):
+        outside = self.base / "outside.md"
+        outside.write_text("Do not touch")
+        (self.root / "AGENTS.md").symlink_to(outside)
+        self.cli("init", code=2)
+        self.assertEqual(outside.read_text(), "Do not touch")
+        (self.root / "AGENTS.md").unlink()
+        (self.root / "agents.md").write_text("Manual instructions")
+        self.cli("init", code=2)
+        (self.root / "agents.md").unlink()
+        self.cli("init")
+        rev = self.cli("handoff")["revision"]
+        for path in ["../outside.md", ".env", "credentials.json", "ICM-HANDOFF.md"]:
+            self.cli("handoff", "--goal", "Save", "--progress", "Draft", "--next", "Read",
+                     "--file", path, "--expect", rev, code=2)
+        self.assertEqual(self.cli("handoff")["revision"], rev)
+
+    def test_manual(self):
+        self.cli("init")
+        for name, kind in [("AGENTS.md", "entry"), ("ICM-HANDOFF.md", "handoff")]:
+            template = KIT / f"assets/templates/continuity-{kind}.md"
+            self.assertEqual((self.root / name).read_bytes(), template.read_bytes())
+        path = self.root / "ICM-HANDOFF.md"
+        path.write_text("Keep preface\n" + path.read_text().replace("No task saved yet.", "Manual edit")
+                        + "Keep postscript\n")
+        report = self.cli("handoff")
+        self.assertEqual(report["status"], "unverified")
+        self.cli("handoff", "--expect", report["revision"], "--goal", "Read",
+                 "--progress", "Started", "--next", "Finish", "--blocker", "Owner decision")
+        self.assertTrue(path.read_text().startswith("Keep preface\n"))
+        self.assertTrue(path.read_text().endswith("Keep postscript\n"))
+        self.assertEqual(self.cli("handoff")["status"], "blocked")
+
+    def test_preserve_review(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        self.approve("audio")
+        note = self.root / "audio/output/check.md"
+        note.write_text(note.read_text() + "Curator's correction\n")
+        before = note.read_bytes()
+        state = self.cli("check", "audio", code=1)
+        self.cli("check", "audio", "--expect", state["revision"], "--record", "pass",
+                 "--by", "Recorded", code=2)
+        self.assertEqual(note.read_bytes(), before)
+
+    def test_first_review(self):
+        self.cli("init")
+        draft = self.root / "draft.md"
+        draft.write_text("version reviewed")
+        save = ["--goal", "Approve draft", "--progress", "Proof read",
+                "--next", "Archive", "--by", "Editor", "--finish", "--file", "draft.md"]
+        old = self.cli("handoff", "--file", "draft.md")
+        draft.write_text("edited after review")
+        before = tree(self.root)
+        self.cli("handoff", *save, "--expect", old["revision"], code=2)
+        self.assertEqual(tree(self.root), before)
+        new = self.cli("handoff", "--file", "draft.md")
+        self.cli("handoff", *save, "--expect", new["revision"])
+        draft.unlink()
+        self.assertEqual(self.cli("handoff")["status"], "stale")
+
+    def test_permission(self):
+        self.cli("init")
+        fields = ["--goal", "Invoice", "--progress", "Totals checked", "--next", "Ask client"]
+        self.cli("handoff", *fields, "--blocker", "Client must approve",
+                 "--expect", self.cli("handoff")["revision"])
+        before = tree(self.root)
+        rev = self.cli("handoff")["revision"]
+        self.cli("handoff", *fields, "--expect", rev, code=2)
+        self.assertEqual(tree(self.root), before)
+        (self.root / "permission.md").write_text("Client approved.")
+        study = self.cli("handoff", "--file", "permission.md")
+        save = [*fields, "--by", "Client", "--finish", "--file", "permission.md",
+                "--expect", study["revision"]]
+        self.cli("handoff", *save, code=2)
+        self.assertEqual(self.cli("handoff", *save, "--resolved", "Client approved")["status"],
+                         "finished")
+
+    def test_init_preflight(self):
+        entry = self.root / "AGENTS.md"
+        entry.write_bytes(b"x" * (4 * 1024 * 1024 - 12))
+        self.cli("init", code=2)
+        self.assertEqual(set(tree(self.root)), {"AGENTS.md"})
+        entry.write_text("Continue at [our handoff](notes/HANDOFF.md).\n")
+        (self.root / "notes").mkdir()
+        (self.root / "notes/HANDOFF.md").write_text("Approved home.")
+        before = tree(self.root)
+        self.cli("init", code=2)
+        self.cli("init", "--adopt", "absent/../notes/HANDOFF.md", code=2)
+        self.assertEqual(tree(self.root), before)
+        self.cli("init", "--adopt", "notes/HANDOFF.md")
+        self.assertEqual(self.cli("handoff")["home"], "notes/HANDOFF.md")
+
+    def test_cite_review(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        self.cli("init")
+        self.approve("audio")
+        name = "audio/output/check.md"
+        current = self.cli("handoff", "--file", name)
+        self.cli("handoff", "--expect", current["revision"], "--file", name, "--by", "Editor",
+                 "--goal", "Narration", "--progress", "Approved", "--next", "Archive", "--finish")
+        (self.root / "sources/interview.txt").write_text("Correction.")
+        self.assertEqual(self.cli("handoff")["status"], "stale")
+
+    def test_manual_refs(self):
+        self.cli("init")
+        home = self.root / "ICM-HANDOFF.md"
+        home.write_text(home.read_text().replace("- State: idle",
+                                                "- State: paused\n- Evidence: `source.md`"))
+        manual = self.cli("pack")
+        self.assertEqual(manual["status"], "unverified")
+        self.assertEqual(manual["files"], ["AGENTS.md", "ICM-HANDOFF.md", "source.md"])
+
+
+    def test_edit_pause(self):
+        self.cli("init")
+        folder = self.root / "output"
+        folder.mkdir()
+        draft = folder / "report.md"
+        draft.write_text("One")
+        fields = ["--goal", "Publish", "--progress", "Edited", "--next", "Proof",
+                  "--file", "output/report.md"]
+        pause = self.cli("handoff", *fields, "--expect", self.cli("handoff")["revision"])
+        self.assertEqual(pause["status"], "paused")
+        draft.write_text("Two")
+        self.assertEqual(self.cli("handoff")["status"], "stale")
+        self.assertEqual(self.cli("handoff", *fields, "--expect", pause["revision"])["status"],
+                         "paused")
+        rev = self.cli("handoff", "--file", "output/report.md")["revision"]
+        finish = self.cli("handoff", *fields, "--expect", rev, "--finish", "--by", "Editor")
+        self.assertEqual(finish["status"], "finished")
+        os.link(draft, self.base / "backup")
+        self.assertEqual(self.cli("handoff")["changed"], ["output/report.md"])
+        self.cli("handoff", "--expect", finish["revision"], *fields, code=2)
+        self.cli("handoff", "--expect", finish["revision"], "--goal", "Review",
+                 "--progress", "Blocked", "--next", "Inspect backup")
+
+    def test_review_draft(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        out = self.root / "audio/output"
+        rev = self.cli("check", "audio", code=1)["revision"]
+        self.interrupt("check", "audio", "--record", "pass", "--by", "Listener", "--expect", rev)
+        self.assertTrue(self.cli("check", "audio", code=1)["drafts"])
+        self.assertFalse((out / "check.md").exists())
+        product = out / "intro.md"
+        product.write_bytes(b"")
+        empty = self.cli("check", "audio", code=1)
+        self.assertEqual(empty["empty"], ["audio/output/intro.md"])
+        self.assertEqual(empty["missing"], [])
+        self.cli("check", "audio", "--record", "pass", "--by", "Reader",
+                 "--expect", empty["revision"], code=2)
+        product.unlink()
+        missing = self.cli("check", "audio", code=1)
+        self.assertNotEqual(missing["revision"], empty["revision"])
+        self.cli("check", "audio", "--record", "fail", "--by", "Missing proof",
+                 "--expect", missing["revision"], code=1)
+        self.assertIn("Missing proof", (out / "check.md").read_text())
+        product.write_text("Terns nest on the breakwater.\n")
+        self.approve("audio")
+
+    def test_modes_and_routes(self):
+        prior = os.umask(0o027)
+        try:
+            self.cli("init")
+            shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+            self.approve("audio")
+            for name in ["AGENTS.md", "ICM-HANDOFF.md", "audio/output/check.md"]:
+                self.assertEqual((self.root / name).stat().st_mode & 0o777, 0o640)
+        finally:
+            os.umask(prior)
+        self.root = self.base / "other"
+        self.root.mkdir()
+        note = self.root / "HANDOFF.md"
+        note.write_text("Prior instructions")
+        note.chmod(0o600)
+        self.cli("init", "--adopt", "./HANDOFF.md")
+        before = tree(self.root)
+        self.cli("init", "--adopt", "HANDOFF.md")
+        self.assertEqual(note.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(tree(self.root), before)
+
+    def test_quote_edges(self):
+        raw = self.root / "sources/raw"
+        raw.mkdir(parents=True)
+        (raw / "src.txt").write_text("今日は晴れです。这里是北京。วันนี้อากาศดี。 We can’t wait.")
+        for good, bad in [('„晴れです“', '„Falsch“'), ('«北京»', '«上海»'), ('‘อากาศ’', '‘No’'),
+                          ('「今日は」', '「昨日」'), ('“We can’t wait”', '“We can wait”'),
+                          ('‘We can’t wait’', '‘We can wait’')]:
+            for fragment, expected in [(good, 0), (bad, 1)]:
+                with self.subTest(fragment=fragment):
+                    (self.root / "note.md").write_text(f"{fragment} (src)\n")
+                    run = invoke(KIT / "scripts/quotes.py", self.root)
+                    self.assertIn("1 quotes checked", run.stdout)
+                    self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
+
+
+    def test_contract_loss(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        self.cli("init")
+        self.approve("audio")
+        name = "audio/output/intro.md"
+        fields = ["--file", name, "--by", "Editor", "--goal", "Review audio",
+                  "--progress", "Checked", "--next", "Archive", "--finish"]
+        rev = self.cli("handoff", "--file", name)["revision"]
+        self.cli("handoff", *fields, "--expect", rev)
+        contract = self.root / "audio/CONTEXT.md"
+        contract.unlink()
+        (self.root / "audio/output/check.md").unlink()
+        self.assertEqual(self.cli("handoff")["status"], "stale")
+        self.cli("handoff", *fields, "--expect", self.cli("handoff", "--file", name)["revision"],
+                 code=2)
+
+    def test_plain_context(self):
+        self.cli("init")
+        (self.root / "CONTEXT.md").write_text("# Project background\nNot a checked stage.")
+        (self.root / "output").mkdir()
+        (self.root / "output/final.md").write_text("Reviewed")
+        name = "output/final.md"
+        rev = self.cli("handoff", "--file", name)["revision"]
+        finished = self.cli("handoff", "--file", name, "--by", "Editor", "--expect", rev,
+                            "--goal", "Proof", "--progress", "Checked", "--next", "Archive",
+                            "--finish")
+        self.assertEqual(finished["status"], "finished")
+
+
+    def test_old_workflow(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        stage = self.root / "audio"
+        original = tree(self.root)
+        files = self.cli("pack", "audio")["files"]
+        self.assertEqual(files, ["audio/CONTEXT.md", "sources/interview.txt"])
+        self.assertEqual(tree(self.root), original)
+        (stage / "output/check.md").write_text("pass\n")
+        contract = stage / "CONTEXT.md"
+        contract.write_text(contract.read_text().replace("interview.txt`", "interview.txt` (the brief)"))
+        self.cli("init")
+        name = "audio/output/intro.md"
+        args = ["--goal", "Narration", "--next", "Review", "--progress", "Drafted", "--file", name]
+        pause = self.cli("handoff", *args, "--expect", self.cli("handoff")["revision"])
+        self.assertEqual((pause["status"], pause["changed"], pause["unchecked"]),
+                         ("paused", [], [name]))
+        selection = ["--file", "audio/CONTEXT.md", "--file", "sources/interview.txt"]
+        reviewed = self.cli("handoff", "--file", name, *selection)
+        self.cli("handoff", *args, *selection, "--finish", "--by", "Listener: matched to interview",
+                 "--expect", reviewed["revision"])
+        self.assertEqual((stage / "output/check.md").read_text(), "pass\n")
+        self.assertEqual(self.cli("handoff")["status"], "finished")
+        (self.root / "sources/interview.txt").write_text("Changed after review.")
+        self.assertEqual(self.cli("handoff")["status"], "stale")
+
+    def test_manual_tag(self):
+        self.cli("init")
+        (self.root / "draft.md").write_text("Ready")
+        note = self.root / "ICM-HANDOFF.md"
+        note.write_text(note.read_text().replace("- State: idle",
+                        "- State: paused\n- Evidence: `draft.md` " + "b" * 64 + " (stage)"))
+        self.cli("handoff", "--goal", "G", "--next", "N", "--progress", "P", "--file", "draft.md",
+                 "--expect", self.cli("handoff")["revision"])
+        self.assertEqual(self.cli("pack")["status"], "paused")
+        self.assertNotIn("(stage)", note.read_text())
+
+    def test_owners(self):
+        for name in ("CLAUDE.md", "GEMINI.md"):
+            entry = self.root / name
+            entry.write_text("At pause, update notes/HANDOFF.md.")
+            before = tree(self.root)
+            self.cli("init", code=2)
+            self.assertEqual(tree(self.root), before)
+            entry.unlink()
+        entry = self.root / "AGENTS.md"
+        entry.write_text("Before release, follow the handoff checklist in docs/RELEASE.md.")
+        self.cli("init", "--adopt", "ICM-HANDOFF.md")
+        self.assertEqual(self.cli("handoff")["status"], "idle")
+
+    def test_readonly(self):
+        path = self.root / "AGENTS.md"
+        path.write_text("Protected instructions")
+        path.chmod(0o444)
+        before = tree(self.root)
+        self.cli("init", code=2)
+        self.assertEqual(tree(self.root), before)
+        path.chmod(0o644)
+        self.cli("init")
+        note = self.root / "ICM-HANDOFF.md"
+        note.chmod(0o444)
+        before = tree(self.root)
+        self.cli("handoff", "--expect", self.cli("handoff")["revision"], "--goal", "G",
+                 "--progress", "P", "--next", "N", code=2)
+        self.assertEqual(tree(self.root), before)
+
+    def test_review_text(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        self.approve("audio")
+        note = self.root / "audio/output/check.md"
+        text = note.read_text()
+        self.assertIn("Rule: Compare the words", text)
+        self.assertIn("Inputs:\n- `sources/interview.txt`", text)
+        self.assertIn("Outputs:\n- `audio/output/intro.md`", text)
+        note.write_text(text.replace("Compare", "Ignore"))
+        result = self.cli("check", "audio", code=1)
+        self.assertEqual(result["status"], "stale")
+        self.cli("check", "audio", "--record", "pass", "--by", "R",
+                 "--expect", result["revision"], code=2)
+
+    def test_legacy_paths(self):
+        (self.root / "notes.md").write_text("Not the requested file")
+        (self.root / "_shared").mkdir()
+        for line in ["consumes:\n  - old notes.md", "produces: [old notes.md, notes.md]",
+                     "consumes: ['two, notes.md', old notes.md] # ignore.md"]:
+            (self.root / "job.md").write_text("---\n" + line + "\n---\n## Inputs\n"
+                                              "- Shared reference (every run): `_shared/voice.md`\n")
+            run = invoke(KIT / "scripts/links.py", self.root)
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("old notes.md", run.stdout)
+            self.assertIn("_shared/voice.md", run.stdout)
+            self.assertNotIn("ignore.md", run.stdout)
+            if "two," in line:
+                self.assertIn("two, notes.md", run.stdout)
+
+    def test_nested_quotes(self):
+        raw = self.root / "sources/raw"
+        raw.mkdir(parents=True)
+        (raw / "src.txt").write_text("彼は『嘘だ』と言った。 Hier il a dit ‹ oui › hier. 今日は晴れです。这里是北京。")
+        for text, expected in [("「彼は『本当だ』と言った」", 1), ("「彼は『嘘だ』と言った」", 0),
+                               ("«Le ministre a dit ‹ non › hier»", 1),
+                               ("«Hier il a dit ‹ oui › hier»", 0), ("「今日は…北京」", 0),
+                               ("「今日は…南京」", 1), ("「今…京」", 1)]:
+            with self.subTest(text=text):
+                (self.root / "quote.md").write_text(f"{text} (src)")
+                result = invoke(KIT / "scripts/quotes.py", self.root)
+                self.assertIn("1 quotes checked", result.stdout)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+    def test_quote_citations(self):
+        raw = self.root / "sources/raw"
+        raw.mkdir(parents=True)
+        (raw / "src.txt").write_text("This choice will not be made today. Costs −5.2%.")
+        for fragment, code in [('"This choice ... be made today" (src)', 1),
+                               ('"Costs 5.2%" (src)', 1), ('"Costs −5.2%" (src)', 0),
+                               ('"" (src)', 1), ('"Missing source" (gone p. 1)', 1)]:
+            with self.subTest(fragment=fragment):
+                (self.root / "note.md").write_text(fragment)
+                result = invoke(KIT / "scripts/quotes.py", self.root)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+
+
+    def test_missing_stage_review(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        self.cli("init")
+        fields = ["--by", "Editor", "--goal", "Print", "--progress", "Proof",
+                  "--next", "Print", "--finish"]
+        name = "01_label/output/label.md"
+        before = self.cli("handoff", "--file", name)
+        self.cli("handoff", *fields, "--file", name, "--expect", before["revision"], code=2)
+        self.approve("01_label")
+        self.approve("02_print")
+        (self.root / "claims/count.md").write_text("Erratum: 34,800 nesting pairs")
+        sheet = "02_print/output/sheet.md"
+        receipt = self.root / "02_print/output/check.md"
+        for bare in (True, False):
+            if bare:
+                receipt.write_text("pass\n")
+            else:
+                receipt.unlink()
+            self.assertEqual(self.cli("check", "02_print", code=1)["status"], "blocked")
+            for selection in [[sheet], [sheet, "02_print/CONTEXT.md", name]]:
+                args = [arg for item in selection for arg in ("--file", item)]
+                rev = self.cli("handoff", *args)["revision"]
+                self.cli("handoff", *fields, *args, "--expect", rev, code=2)
+        self.assertEqual(self.cli("handoff")["status"], "idle")
+
+    def test_annotation(self):
+        raw = self.root / "sources/raw"
+        raw.mkdir(parents=True)
+        (raw / "src.txt").write_text("Wir haben das Budget nicht genehmigt. 今日は晴れです。 "
+                                    "Vi godkände inte budgeten. The gate.")
+        for text, expected in [
+            ('»Wir haben das Budget genehmigt« (src)', 1),
+            ('»Wir haben das Budget nicht genehmigt« (src)', 0),
+            ('”Vi godkände budgeten” (src)', 1), ('”Vi godkände inte budgeten” (src)', 0),
+            ('›Falsch‹ (src)', 1), ('「昨日は雨でした」（src）', 1), ('「今日は晴れです」（src）', 0),
+            ('Users call it "the gate" (informal).', 0), ('"the gate" (2019)', 0),
+            ('"the gate" (sic) (src)', 0), ('"not found" (sic) (src)', 1),
+            ('"missing" (other p. 12)', 1), ('## In their words\n- "gone" (other)', 1)
+        ]:
+            with self.subTest(text=text):
+                (self.root / "note.md").write_text(text)
+                result = invoke(KIT / "scripts/quotes.py", self.root)
+                if "src" in text:
+                    self.assertIn("1 quotes checked", result.stdout)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixtures", type=Path, default=FIXTURES)
+    parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    Portable.fixtures = args.fixtures
+    tests = unittest.defaultTestLoader.loadTestsFromTestCase(Portable)
+    required = set("init conflict move museum quotes links dirty_code completed_stage "
+                   "competing interrupted boundaries manual preserve_review first_review "
+                   "permission init_preflight cite_review manual_refs edit_pause "
+                   "review_draft modes_and_routes quote_edges contract_loss plain_context "
+                   "old_workflow manual_tag owners readonly review_text legacy_paths "
+                   "nested_quotes quote_citations missing_stage_review annotation".split())
+    present = {case.id().split(".test_")[-1] for case in tests}
+    result = unittest.TestResult()
+    tests.run(result)
+    errors = [f"{case}: {msg}" for case, msg in result.failures + result.errors]
+    if result.expectedFailures or result.unexpectedSuccesses:
+        errors.append("Expected failures or unexpected successes are not passing tests")
+    if args.strict and required - present:
+        errors.append("Missing: " + ", ".join(sorted(required - present)))
+    if result.skipped or not result.testsRun or result.testsRun != len(present):
+        errors.append("Skipped or missing required tests")
+    report = dict(ok=not errors, tests=result.testsRun, errors=errors)
+    print(json.dumps(report, ensure_ascii=False, indent=None if args.json else 2))
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

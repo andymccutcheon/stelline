@@ -13,4 +13,4 @@ Each stage's own `CONTEXT.md` holds its inputs, outputs and check.
 Factory (stable, every run): `_shared/{voice.md, rules.md, ...}`
 Product (new each run): each stage's `output/`
 
-Status is whatever exists: a stage is complete when its `output/` holds an artifact and any `check.md` there says pass. A placeholder that only keeps the empty folder in git does not count.
+A stage is complete only when the real output passes its check against the current inputs and rule. Name the reviewer or checker. A bare `pass`, a stale review or an empty placeholder is not evidence.

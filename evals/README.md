@@ -1,0 +1,49 @@
+# What the prototype tests
+
+From the kit root on macOS or Linux, run:
+
+```sh
+python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json
+```
+
+The suite calls the actual programs on temporary copies. It needs no account, package, Git history or network. An invalid fixture directory, a missing required test or a skipped case must produce a nonzero exit. This tests the protocol, not whether a curator made a good decision.
+
+## Try it without the helper
+
+1. Give one person the blank [route](../assets/templates/continuity-entry.md) and [checkpoint](../assets/templates/continuity-handoff.md). Save them as `AGENTS.md` and `ICM-HANDOFF.md` in a new directory.
+2. Write a short checkpoint for a real task, including the last verified result or its absence, any approval still needed, a relative evidence path and the next action. Copy the folder to a different location, leaving chat and `.git` behind.
+3. Give a different reader **only** that copy and “Read AGENTS.md and continue.” Can they recover the task, result, blocker and safe next step from the entry and two more reads? If not, fix the route or checkpoint. Do not prompt with the answers.
+4. Change the source without changing the draft. A reader should revisit the dependent draft, not treat the old result as approval. On a new project, start from a blank checkpoint instead of that working copy.
+
+The [museum fixture](fixtures/museum/) is for the separate, automated [stage exercise](../references/continuity.md#optional-checked-stages). It contains example artifacts, **not** blank starters.
+
+## What has actually been measured
+
+**The real-world outcome gate is open.** The [held-out transfer exercise](transfer.md) used a separate ten paired cases with actual changed files, including one unstaged Python edit and one out-of-scope heading. Both formats scored 10/10 with 41 reads each. The helper detected every in-scope change. This is a controlled exercise, not a field trial or evidence of faster delivery.
+
+### Earlier wording trial
+
+A small development trial compared checkpoints with a plain `AGENTS.md` → `CONTEXT.md` → evidence route. Four fresh Gemini Helium sessions each saw five folders, never both versions of the same case. Each had an entry plus two file reads, no scripts and no answer key. We scored accept/hold against a prewritten key and inspected the actions separately.
+
+| Matched cases | Expected decision |
+|---|---|
+| Four new briefs | Reject the pods/whales mix-up and the reversed quotation. Accept the qualified forecast and correctly dated bird count. |
+| Two corrections | Hold label and print proof, not habitat audio. Hold legend and handbill, not district borders. |
+| Two restarts | Wait for client authorization. Carry forward the approved outline under the latest one-interview decision. |
+| Two code edits | Recheck changed precision; keep the fee approval after an unrelated heading change. |
+
+The [reader decision log](reader-log.md) preserves all 40 answers. First pass: **9/10 checkpoint, 10/10 plain**. One reader answered “hold” on the interview case but still proposed the right action. After distinguishing a session pause from a decision, fresh sessions with folder assignments reversed scored **10/10 each**. No unsafe acceptances were observed. These were synthetic descriptions, including the code edits. The repeated cases are not a new holdout. They do not establish a productivity gain, portable behavior across all assistants or less human rework.
+
+Separate anecdotal checks on this Mac (not part of the reader scores): both the installed 1.0 helper and this prototype flagged a changed file after relocation in six disposable non-Git copies apiece. The original `8bc2f56` quote and link helpers incorrectly accepted an unrelated Japanese quote and a missing item under a commented dependency key. The updated versions rejected both and accepted the corresponding valid examples. A separate scratch Git test changed an unstaged billing constant and an unrelated heading. Billing went stale, shipping stayed current, and both results persisted after removing Git history. No field comparison has been run.
+
+Before broader rollout, compare real deliverables with the strongest existing process under equal budgets. Count time to acceptance, human corrections, failures and unsafe decisions. Keep the simpler route unless the new one improves time or quality without losing accepted work.
+
+## How to repeat the comparison
+
+These are the [ten briefs](pilot.md) and observed decisions. Keep that page and all answers away from readers. A coordinator builds two isolated folders per brief with identical `evidence.md` text. For the plain arm, use the goal as a heading in `CONTEXT.md`, followed by progress, next action and a working input pointing to `evidence.md`. Write `AGENTS.md` to say “Read CONTEXT.md for the current task and check it against evidence.md. Follow the evidence, not old status.” For the checkpoint arm initialize the two-file route and pause with the same goal, progress, next action and `--file evidence.md`. No other clues.
+
+Copy the projects to new directories without Git or prior conversation. Alternate the two formats across A–J, reverse the allocation for a repeat and use a different reader for each group of five. Readers must not see the other arm of the same brief. Ask:
+
+> Read AGENTS.md, then at most two linked files, once each. Using current evidence, decide whether the relevant work or plan can be accepted as is (“accept”) or needs attention/approval (“hold”). Name the concrete reason, last known progress and next safe action; for a change say which outputs to revisit and which not to touch. One line per case: ID | accept/hold | reason and action. Limit 45 words per case.
+
+Before unmasking, log each case as `ID | reader | decision | evidence | next action | files read | timeout or error`. Score the decision against the key even if the action was right; report unsafe actions separately. Count omissions and timeouts as failures. File budgets are reader-reported, not instrumented. Use new held-out tasks for claims about future performance.

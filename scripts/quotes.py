@@ -22,6 +22,7 @@ outside sources/raw/ and _meta/, frontmatter included. --show-cuts lists what ev
 import bisect
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 try:
@@ -32,8 +33,15 @@ except Exception:
 SKIP_DIRS = {"raw", "_meta", "_tools", "_templates", ".git"}
 NOT_NOTES = {"index.md", "_index.md", "log.md", "agents.md", "claude.md", "gemini.md", "context.md"}
 TIME = r"\d+(?::\d+)+"
-QUOTE = re.compile(r'"([^"\n]+?)"\s*\(([A-Za-z0-9_.-]+)(?:\s+([^)]*))?\)')
-ANY_QUOTE = re.compile(r'"([^"\n]+)"')
+# Keep inner punctuation until the full outer span and citation are captured.
+# Flattening all delimiters to " first silently verifies only a nested quote's tail.
+DELIMITERS = ['""', '“”', '„“', '„”', '‟”', '«»', '‹›', '「」', '『』', '＂＂', '‚‘',
+              '»«', '›‹', '””', '〝〞', '〝〟', '《》', '〈〉']
+SPANS = [rf'{left}[^{right}\n]*{right}' for left, right in DELIMITERS]
+SPANS += [r"‘(?:[^’\n]|(?<=\w)’(?=\w))*’", r"(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*'"]
+SPAN = "(" + "|".join(SPANS) + ")"
+QUOTE = re.compile(SPAN + r"\s*(?:[（(](?i:sic)[)）]\s*)?[（(]([\w.-]+)(?:\s+([^)）]*))?[)）]")
+ANY_QUOTE = re.compile(SPAN)
 POSITION = re.compile(rf"({TIME})(?:\s*[–-]\s*({TIME}))?")
 PAGE_POSITION = re.compile(r"(?:\bpp?\.?|\bpages?)\s*(\d+)(?:\s*[–-]\s*(\d+))?", re.I)
 PAGE_LINE = re.compile(r"^\s*\[?page\s+(\d+)\]?\s*$", re.I)
@@ -46,8 +54,21 @@ problems, warnings, cuts = [], [], []
 
 
 def norm(s):
-    s = s.lower().replace("’", "'").replace("'", "")
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", s)).strip()
+    """Keep Unicode letters and marks, and don't erase signs or decimal points."""
+    s = unicodedata.normalize("NFC", s).casefold().replace("−", "-")
+    s = re.sub(r"[’‘ʼ']", "", s)
+    # Replace separators but retain combining marks in non-Latin scripts.
+    tokens = []
+    for i, char in enumerate(s):
+        digit_after = s[i+1:i+2].isdigit()
+        if (char.isalnum() or unicodedata.category(char).startswith("M")
+                or (char in "+-" and digit_after)
+                or (char in ".," and digit_after and i and s[i-1].isdigit())
+                or (char in "%‰" and i and s[i-1].isdigit())):
+            tokens.append(char)
+        else:
+            tokens.append(" ")
+    return " ".join("".join(tokens).split())
 
 
 def secs(t):
@@ -57,20 +78,24 @@ def secs(t):
     return n
 
 
-def straighten(text):
-    return text.replace("“", '"').replace("”", '"')
+def unspaced(char):
+    """Scripts where exact fragments need not have surrounding spaces."""
+    return unicodedata.name(char, "").startswith(
+        ("CJK ", "HANGUL ", "HIRAGANA ", "KATAKANA ", "THAI ", "LAO ", "KHMER ", "MYANMAR "))
 
 
 def match_in_order(pieces, haystack):
-    """Return (missing_piece, gaps): the first piece not found in order, and the text between pieces."""
+    """Match whole words/numbers, or literal fragments for unspaced scripts."""
     pos, gaps = 0, []
-    for k, piece in enumerate(pieces):
-        i = haystack.find(piece, pos)
-        if i < 0:
+    for piece in pieces:
+        left = "" if unspaced(piece[0]) else r"(?<!\S)"
+        right = "" if unspaced(piece[-1]) else r"(?!\S)"
+        match = re.compile(left + re.escape(piece) + right).search(haystack, pos)
+        if not match:
             return piece, gaps
-        if k:
-            gaps.append(haystack[pos:i])
-        pos = i + len(piece)
+        if pos:
+            gaps.append(haystack[pos:match.start()].strip())
+        pos = match.end()
     return None, gaps
 
 
@@ -115,7 +140,9 @@ def load_sources(root):
 def check_quote(text, key, position, sources):
     """Return (error or None, warning or None, cut gaps)."""
     pieces = [norm(p) for p in re.split(r"\.\.\.|…", text) if norm(p)]
-    if len(pieces) > 1 and any(len(p.split()) < 2 for p in pieces):
+    if not pieces:
+        return "quote has no verifiable words", None, []
+    if len(pieces) > 1 and any(len(p.split()) < 2 and sum(map(unspaced, p)) < 2 for p in pieces):
         return "a piece of a cut quote is too short to verify", None, []
     kind, data = sources[key]
     if kind == "plain":
@@ -126,6 +153,8 @@ def check_quote(text, key, position, sources):
         if not m:
             return "the citation has no page", None, []
         first, last = int(m.group(1)), int(m.group(2) or m.group(1))
+        if last < first or last - first >= len(data):
+            return "invalid or incomplete page range", None, []
         absent = [n for n in range(first, last + 1) if n not in data]
         if absent:
             return f"page {absent[0]} is not in the source", None, []
@@ -135,6 +164,8 @@ def check_quote(text, key, position, sources):
     if not m:
         return "the citation has no timestamp", None, []
     start, end = secs(m.group(1)), secs(m.group(2) or m.group(1))
+    if end < start:
+        return "reversed time range", None, []
     times = [t for t, _ in data]
     lo, hi = bisect.bisect_right(times, start) - 1, bisect.bisect_right(times, end) - 1
     wide = " ".join(p for _, p in data[max(0, lo - 1): hi + 2])
@@ -164,7 +195,7 @@ def keep_out_patterns(root):
 def check_words_sections(rel, body, sources):
     """Every bullet under 'In their words' must be a cited quote."""
     inside = False
-    for line in straighten(body).splitlines():
+    for line in body.splitlines():
         if line.lstrip().startswith("#"):
             inside = bool(WORDS_HEADING.match(line.strip()))
             continue
@@ -191,13 +222,15 @@ def main():
         notes += 1
         body = body_of(text)
         check_words_sections(rel, body, sources)
-        text_q, cited = straighten(body), set()
+        text_q, cited = body, set()
         for m in QUOTE.finditer(text_q):
-            quote, key, position = m.group(1), m.group(2), m.group(3)
+            quote, key, position = m.group(1)[1:-1], m.group(2), m.group(3)
             cited.add(m.start())
             if key not in sources:
-                if CITATION_LIKE.search(position or ""):
+                if position and CITATION_LIKE.search(position):
                     problems.append(f"{rel}: unknown source key '{key}' for: {quote[:50]}")
+                else:
+                    warnings.append(f"{rel}: unchecked annotation or unknown source '{key}': {quote[:50]}")
                 continue
             quotes += 1
             error, warn, gaps = check_quote(quote, key, position, sources)
@@ -212,7 +245,7 @@ def main():
                 if dropped and not error:
                     problems.append(f"{where}: a cut drops a negation: ...{dropped[0][:60]}...")
         for m in ANY_QUOTE.finditer(text_q):
-            if m.start() not in cited and len(m.group(1).split()) >= 8:
+            if m.start() not in cited and (len(m[1].split()) >= 8 or sum(map(unspaced, m[1])) >= 8):
                 warnings.append(f"{rel}: quoted words with no citation: {m.group(1)[:60]}")
 
     print(f"{notes} notes, {quotes} quotes checked, {len(cuts)} with cuts")
@@ -228,7 +261,7 @@ def main():
         for p in problems:
             print("  " + p)
         sys.exit(1)
-    print("ok: every quote matches its source")
+    print("ok: checked quotes match their sources" if quotes else "no cited quotes verified")
 
 
 if __name__ == "__main__":

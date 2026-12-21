@@ -3,7 +3,7 @@
 One job: {the single thing this stage does}.
 
 ## Inputs
-- Working (this run): `../{prev-stage-folder}/output/{file}` (the previous folder's real name; renumbering the pipeline means editing this path)
+- Working (this run): `../{prev-stage-folder}/output/{file}`
 - Reference (every run): `../../_shared/{rules-file}.md`
 - Reference (every run): `references/{stage-specific-guide}.md`
 - Example (optional): `examples/` (one real input and one good output from a run worth matching)
@@ -21,4 +21,4 @@ Do NOT load: {anything an eager agent would wrongly pull in: other stages' refer
 {For a shelf of notes instead of a stage: the notes this folder holds and the sections each must carry, from `_meta/schema.md`.}
 
 ## Check
-{Who or what checks, as one concrete act: a person reads it aloud / `_tools/{script}.py` confirms the totals / a small model answers {question}. A check that isn't a person writes `check.md` beside the output, first line `pass` or `fail: <why>`. Edit the output in place; the next stage reads whatever is here.}
+{Who or what checks, as one concrete act: a person reads it aloud / `_tools/{script}.py` confirms the totals / a small model answers {question}. For helper-managed stages, use `icm.py check --record` with the review revision. Never overwrite its `check.md` by hand. Otherwise preserve the existing review format. State the reason for any failure. Bind the decision to the actual contract, inputs, output and named reviewer or checker. Recheck after changes; a bare historical pass is not current evidence. Edit the output in place; the next stage reads whatever is here.}

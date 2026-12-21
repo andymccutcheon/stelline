@@ -33,9 +33,8 @@ except Exception:
 
 SKIP = {"node_modules", "_archive", "_templates", "raw"}
 LINK = re.compile(r"\[[^\]]*\]\((<[^>]+>|[^)\s]+)\)")
-TICK = re.compile(r"`([^`\s]+)`")
+TICK = re.compile(r"`([^`]+)`")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-LINK_KEYS = re.compile(r"^(?:consumes|produces):\s*(.+)$", re.M)
 IMPORT = re.compile(r"^@(\S+\.md)\s*$")
 
 
@@ -62,6 +61,51 @@ def field(front, name):
     return v[1:-1] if len(v) > 1 and v[0] == v[-1] == "'" else v
 
 
+def dependencies(front):
+    """Flat flow arrays and dash lists only. A plain scalar may contain spaces."""
+    active = flow = False
+    for line in front.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        header = re.match(r"^(?:consumes|produces):[ \t]*(.*)$", line)
+        if header:
+            active, flow = True, False
+            value = header[1]
+        elif active and re.match(r"^\s*-\s+", line):
+            value = line.lstrip()[1:].lstrip()
+        elif active and (flow or line[0].isspace()):
+            value = line.strip()
+        else:
+            active = flow = False
+            continue
+        if value.startswith("[") and not value.startswith("[["):
+            value, flow = value[1:], True
+
+        # Only unquoted commas in a flow list separate paths. A fragment
+        # belongs to its path; a comment starts at a whitespace boundary.
+        quote, start = None, 0
+        for i, char in enumerate(value):
+            if quote:
+                if char == quote and (not i or value[i-1] != "\\"):
+                    quote = None
+            elif char in "\"'" and not value[start:i].strip():
+                quote = char
+            elif char == "#" and (not i or value[i-1].isspace()):
+                value = value[:i]
+                break
+            elif flow and char == ",":
+                target = value[start:i].strip().strip("'\"")
+                if target.partition("#")[0].endswith(".md"):
+                    yield target
+                start = i + 1
+        value = value[start:].strip()
+        if flow and value.endswith("]"):
+            value, flow = value[:-1].rstrip(), False
+        target = value.strip("'\"")
+        if target.partition("#")[0].endswith(".md"):
+            yield target
+
+
 def lines_outside_fences(body):
     fence = None
     for line in body.splitlines():
@@ -75,7 +119,7 @@ def lines_outside_fences(body):
 
 
 def looks_like_path(s):
-    if any(c in s for c in "{}<>*?|") or re.match(r"^[a-z]+:", s):
+    if any(c in s for c in "{}<>*?|") or re.match(r"^[a-zA-Z]+:", s):
         return False
     return "/" in s or bool(re.search(r"\.\w{1,5}$", s))
 
@@ -98,7 +142,7 @@ def main():
 
     def link(f, rel, target):
         nonlocal checked
-        if re.match(r"^[a-z]+:", target) or target.startswith("#") or "{" in target:
+        if re.match(r"^[a-zA-Z]+:", target) or target.startswith("#") or "{" in target:
             return  # web link, anchor, or a template's {placeholder}
         checked += 1
         path = (f.parent / urllib.parse.unquote(target.split("#")[0])).resolve()
@@ -113,9 +157,8 @@ def main():
     for f in files:
         rel = f.relative_to(root).as_posix()
         front, body = front_matter(f.read_text(encoding="utf-8-sig", errors="replace"))
-        for m in LINK_KEYS.finditer(front):
-            for target in re.findall(r"[^\s\[\],\"']+\.md\b", m.group(1)):
-                link(f, rel, target)
+        for target in dependencies(front):
+            link(f, rel, target)
         title = field(front, "title")
         in_inputs = False
         for line in lines_outside_fences(body):
@@ -130,7 +173,8 @@ def main():
             for m in LINK.finditer(line):
                 link(f, rel, m.group(1)[1:-1] if m.group(1).startswith("<") else m.group(1))
             if in_inputs and re.match(r"\s*[-*]\s", line):
-                strict = "reference" in line.lower()  # every-run inputs must already exist
+                label = line.split("`", 1)[0].partition(":")[0]
+                strict = bool(re.search(r"\breference\b", label, re.I))
                 for m in TICK.finditer(line):
                     p = m.group(1)
                     if not looks_like_path(p):
