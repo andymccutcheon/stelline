@@ -1,6 +1,8 @@
-# icm-architect
+# icm-lab
 
-An agent skill that designs any process, idea, or problem into an **ICM workspace** (folder structure as agent architecture), or restructures an existing folder, repo, or vault into one. It follows the open [Agent Skills](https://agentskills.io) format, so it works in any agent that reads `SKILL.md` (Codex, Gemini CLI, Hermes Agent, Claude Code, Cursor, GitHub Copilot and others) and in any model you hand the folder to.
+**ICM Lab** is an agent skill that designs any process, idea, or problem into an **ICM workspace** (folder structure as agent architecture), or restructures an existing folder, repo, or vault into one. It follows the open [Agent Skills](https://agentskills.io) format, so it works in any agent that reads `SKILL.md` (Codex, Gemini CLI, Hermes Agent, Claude Code, Cursor, GitHub Copilot and others) and in any model you hand the folder to.
+
+This independent project builds on [icm-architect](https://github.com/RinDig/icm-architect/tree/8bc2f5610d3843b3ffa31a142effe6b6337fef3c) at `8bc2f56` and includes the local continuity prototype. The [MIT license](LICENSE) and Jake Van Clief’s original copyright notice are preserved.
 
 ICM (Interpretable Context Methodology) replaces orchestration code with structure: numbered folders carry sequencing, hierarchy carries context scoping, plain markdown files carry state. One agent, reading the right files at the right moment, does the work of a multi-agent framework, and a person can open any folder and see what state the system is in.
 
@@ -44,12 +46,12 @@ The workspaces it builds are plain folders and markdown with `AGENTS.md` as the 
 
 Do not overwrite an existing skill or a locally customized continuity suite. A separate checkout works without installing anything.
 
-Keep the folder named `icm-architect`: a skill's name must match its folder.
+Keep the folder named `icm-lab`: a skill's name must match its folder. For a copy or upload, use only the tracked project files, not Git metadata or local working notes.
 
-| Agent | Put the `icm-architect/` folder in |
+| Agent | Put the `icm-lab/` folder in |
 |---|---|
 | Codex | `~/.agents/skills/` (all projects) or `.agents/skills/` in a repo |
-| Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/`, or install it with `gemini skills install` and this repo's Git URL |
+| Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` |
 | Hermes Agent | `~/.hermes/skills/`, or list `~/.agents/skills` under `skills.external_dirs` in its config |
 | Claude Code | `~/.claude/skills/` or `.claude/skills/` in a project |
 | Claude apps | zip the folder (the folder itself is the zip root) and upload it under Customize → Skills |

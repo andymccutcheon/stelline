@@ -1,14 +1,16 @@
 ---
-name: icm-architect
+name: icm-lab
 description: Set up portable ICM continuity on request, resume, pause or finish opted-in ICM work, or design a process, idea or body of knowledge into an ICM (Interpretable Context Methodology) workspace, where folder structure is the agent architecture, or restructure an existing folder, repo or vault into one. Use for "make this an ICM", "ICM this", "build me a workspace", "structure this for agents", "map this repo", "audit this folder", "what would a change hit", a second brain, team brain or context map, or turning transcripts and research into material for lectures, scripts or docs.
 license: MIT
 ---
 
-# ICM Architect
+# ICM Lab
 
 Build workspaces where the folder structure does the orchestration. One agent, reading the right files at the right moment, replaces a multi-agent framework: numbered folders carry sequencing, hierarchy carries context scoping, plain markdown files carry state. A person can open any folder and see what state the system is in, because state is just files. The routing files are the catalog: small and stable, they point at the shelves where the content lives.
 
 Method: Interpretable Context Methodology (Van Clief & McDermott, arXiv:2603.16021, MIT-licensed). It runs in any agent or model that can read files: nothing in a workspace depends on one vendor's tools.
+
+ICM Lab is an independent derivative of `icm-architect` (MIT, © 2026 Jake Van Clief).
 
 ## Route the request first
 
