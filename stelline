@@ -1,0 +1,15 @@
+#!/bin/sh
+# Keep the working directory so that project and evidence paths stay relative to the caller.
+case "${1-}" in
+    compact|bridge) tool=$1; shift ;;
+    -h|--help|'')
+        printf '%s\n' 'Stelline — portable project continuity' '' \
+            'Usage: stelline COMMAND [arguments]' \
+            '  init, handoff, pack, check    Stelline Core' \
+            '  compact                      Stelline Compaction: preview, save, verify' \
+            '  bridge                       Stelline Bridge: inspect, rehearse, adopt, undo' \
+            '' 'Use stelline COMMAND --help for details.'
+        exit 0 ;;
+    *) tool=stelline ;;
+esac
+exec python3 -IB "$(dirname "$0")/scripts/$tool.py" "$@"

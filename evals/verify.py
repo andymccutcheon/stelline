@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Black-box checks for the portable ICM kit, using only disposable copies."""
+"""Black-box checks for the Stelline kit, using only disposable copies."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ import tempfile
 import unittest
 
 KIT = Path(__file__).resolve().parents[1]
-ICM = KIT / "scripts/icm.py"
+CORE = KIT / "scripts/stelline.py"
 FIXTURES = KIT / "evals/fixtures"
 
 
@@ -37,7 +38,7 @@ class Portable(unittest.TestCase):
         self.root.mkdir()
 
     def cli(self, verb, *args, code=0):
-        result = invoke(ICM, verb, self.root, *args)
+        result = invoke(CORE, verb, self.root, *args)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         self.assertFalse(result.stderr)
         return json.loads(result.stdout)
@@ -45,8 +46,8 @@ class Portable(unittest.TestCase):
     def test_init(self):
         self.cli("init")
         starter = tree(self.root)
-        self.assertEqual(set(starter), {"AGENTS.md", "ICM-HANDOFF.md"})
-        self.assertIn(b"ICM-HANDOFF.md", starter["AGENTS.md"])
+        self.assertEqual(set(starter), {"AGENTS.md", "STELLINE-HANDOFF.md"})
+        self.assertIn(b"STELLINE-HANDOFF.md", starter["AGENTS.md"])
         self.assertNotIn(str(self.root).encode(), b"".join(starter.values()))
         self.cli("init")
         self.assertEqual(tree(self.root), starter)
@@ -54,6 +55,41 @@ class Portable(unittest.TestCase):
         self.root.mkdir()
         self.cli("init")
         self.assertEqual(tree(self.root), starter)
+
+    def test_stelline_compatibility(self):
+        legacy = KIT / "scripts/icm.py"
+        old = "ICM-HANDOFF.md"
+        new = "STELLINE-HANDOFF.md"
+        # Old automation retains its default. Both commands respect a saved route.
+        result = invoke(legacy, "init", self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["home"], old)
+        prior = tree(self.root)
+        self.assertEqual(self.cli("init"), {"home": old, "created": False})
+        self.assertEqual(tree(self.root), prior)
+        checkpoint = self.cli("handoff", "--expect", self.cli("handoff")["revision"],
+                              "--goal", "Check label", "--progress", "Draft", "--next", "Review")
+        self.assertEqual(json.loads(invoke(legacy, "handoff", self.root).stdout), checkpoint)
+        self.assertEqual(set(tree(self.root)), {"AGENTS.md", old})
+
+        # A lost route must not silently create a second checkpoint.
+        (self.root / "AGENTS.md").unlink()
+        before = tree(self.root)
+        self.cli("init", code=2)
+        self.assertEqual(tree(self.root), before)
+        self.cli("init", "--adopt", old)
+        self.assertEqual(self.cli("handoff")["status"], "paused")
+
+        self.root = self.base / "New project"
+        self.root.mkdir()
+        self.cli("init")
+        before = tree(self.root)
+        self.assertEqual(json.loads(invoke(legacy, "init", self.root).stdout),
+                         {"home": new, "created": False})
+        self.assertEqual(tree(self.root), before)
+        (self.root / "AGENTS.md").unlink()
+        self.assertEqual(invoke(legacy, "init", self.root).returncode, 2)
+        self.assertEqual(set(tree(self.root)), {new})
 
     def test_conflict(self):
         (self.root / "AGENTS.md").write_bytes(b"# Own rules\r\n")
@@ -77,13 +113,13 @@ class Portable(unittest.TestCase):
         self.cli("handoff", *args)
         self.cli("handoff", *args, code=2)
         saved = tree(self.root)
-        self.assertIn(b"Print labels", saved["ICM-HANDOFF.md"])
+        self.assertIn(b"Print labels", saved["STELLINE-HANDOFF.md"])
         self.root = shutil.copytree(self.root, self.base / "unrelated name")
         self.assertEqual(self.cli("handoff")["status"], "paused")
-        self.assertEqual(self.cli("pack")["files"], ["AGENTS.md", "ICM-HANDOFF.md", "draft.md"])
+        self.assertEqual(self.cli("pack")["files"], ["AGENTS.md", "STELLINE-HANDOFF.md", "draft.md"])
         (self.root / "draft.md").write_text("Version two")
         self.assertEqual(self.cli("handoff")["changed"], ["draft.md"])
-        self.assertEqual(tree(self.root)["ICM-HANDOFF.md"], saved["ICM-HANDOFF.md"])
+        self.assertEqual(tree(self.root)["STELLINE-HANDOFF.md"], saved["STELLINE-HANDOFF.md"])
         self.root = self.base / "reused"
         self.root.mkdir()
         self.cli("init")
@@ -94,7 +130,7 @@ class Portable(unittest.TestCase):
         self.cli("init")
         label, sheet, audio = "01_label", "02_print", "audio"
         packet = self.cli("pack", label)
-        self.assertEqual(packet["files"], ["AGENTS.md", "ICM-HANDOFF.md",
+        self.assertEqual(packet["files"], ["AGENTS.md", "STELLINE-HANDOFF.md",
                                           "01_label/CONTEXT.md", "claims/count.md"])
         blocked = self.cli("check", sheet, code=1)
         self.assertEqual(blocked["status"], "blocked")
@@ -180,19 +216,19 @@ class Portable(unittest.TestCase):
         self.cli("init")
         rev = self.cli("handoff")["revision"]
         def save(i):
-            return invoke(ICM, "handoff", self.root, "--expect", rev, "--goal", f"Writer {i}",
+            return invoke(CORE, "handoff", self.root, "--expect", rev, "--goal", f"Writer {i}",
                           "--next", "Continue", "--progress", "In progress")
         with ThreadPoolExecutor(max_workers=5) as pool:
             runs = list(pool.map(save, range(5)))
         self.assertEqual(sorted(r.returncode for r in runs), [0, 2, 2, 2, 2])
         winner = next(i for i, r in enumerate(runs) if r.returncode == 0)
-        self.assertIn(f"Writer {winner}", (self.root / "ICM-HANDOFF.md").read_text())
+        self.assertIn(f"Writer {winner}", (self.root / "STELLINE-HANDOFF.md").read_text())
 
     def interrupt(self, verb, *args):
         # Interrupt just before the final atomic rename in an independent process.
         fault = ("import os,runpy,sys; os.replace=lambda *a: os._exit(72); "
                  "sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')")
-        run = subprocess.run([sys.executable, "-IB", "-c", fault, str(ICM), verb,
+        run = subprocess.run([sys.executable, "-IB", "-c", fault, str(CORE), verb,
                               str(self.root), *args], timeout=10)
         self.assertEqual(run.returncode, 72)
 
@@ -219,17 +255,17 @@ class Portable(unittest.TestCase):
         (self.root / "agents.md").unlink()
         self.cli("init")
         rev = self.cli("handoff")["revision"]
-        for path in ["../outside.md", ".env", "credentials.json", "ICM-HANDOFF.md"]:
+        for path in ["../outside.md", ".env", "credentials.json", "STELLINE-HANDOFF.md"]:
             self.cli("handoff", "--goal", "Save", "--progress", "Draft", "--next", "Read",
                      "--file", path, "--expect", rev, code=2)
         self.assertEqual(self.cli("handoff")["revision"], rev)
 
     def test_manual(self):
         self.cli("init")
-        for name, kind in [("AGENTS.md", "entry"), ("ICM-HANDOFF.md", "handoff")]:
+        for name, kind in [("AGENTS.md", "entry"), ("STELLINE-HANDOFF.md", "handoff")]:
             template = KIT / f"assets/templates/continuity-{kind}.md"
             self.assertEqual((self.root / name).read_bytes(), template.read_bytes())
-        path = self.root / "ICM-HANDOFF.md"
+        path = self.root / "STELLINE-HANDOFF.md"
         path.write_text("Keep preface\n" + path.read_text().replace("No task saved yet.", "Manual edit")
                         + "Keep postscript\n")
         report = self.cli("handoff")
@@ -312,12 +348,12 @@ class Portable(unittest.TestCase):
 
     def test_manual_refs(self):
         self.cli("init")
-        home = self.root / "ICM-HANDOFF.md"
+        home = self.root / "STELLINE-HANDOFF.md"
         home.write_text(home.read_text().replace("- State: idle",
                                                 "- State: paused\n- Evidence: `source.md`"))
         manual = self.cli("pack")
         self.assertEqual(manual["status"], "unverified")
-        self.assertEqual(manual["files"], ["AGENTS.md", "ICM-HANDOFF.md", "source.md"])
+        self.assertEqual(manual["files"], ["AGENTS.md", "STELLINE-HANDOFF.md", "source.md"])
 
 
     def test_edit_pause(self):
@@ -372,7 +408,7 @@ class Portable(unittest.TestCase):
             self.cli("init")
             shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
             self.approve("audio")
-            for name in ["AGENTS.md", "ICM-HANDOFF.md", "audio/output/check.md"]:
+            for name in ["AGENTS.md", "STELLINE-HANDOFF.md", "audio/output/check.md"]:
                 self.assertEqual((self.root / name).stat().st_mode & 0o777, 0o640)
         finally:
             os.umask(prior)
@@ -459,7 +495,7 @@ class Portable(unittest.TestCase):
     def test_manual_tag(self):
         self.cli("init")
         (self.root / "draft.md").write_text("Ready")
-        note = self.root / "ICM-HANDOFF.md"
+        note = self.root / "STELLINE-HANDOFF.md"
         note.write_text(note.read_text().replace("- State: idle",
                         "- State: paused\n- Evidence: `draft.md` " + "b" * 64 + " (stage)"))
         self.cli("handoff", "--goal", "G", "--next", "N", "--progress", "P", "--file", "draft.md",
@@ -477,7 +513,7 @@ class Portable(unittest.TestCase):
             entry.unlink()
         entry = self.root / "AGENTS.md"
         entry.write_text("Before release, follow the handoff checklist in docs/RELEASE.md.")
-        self.cli("init", "--adopt", "ICM-HANDOFF.md")
+        self.cli("init", "--adopt", "STELLINE-HANDOFF.md")
         self.assertEqual(self.cli("handoff")["status"], "idle")
 
     def test_readonly(self):
@@ -489,7 +525,7 @@ class Portable(unittest.TestCase):
         self.assertEqual(tree(self.root), before)
         path.chmod(0o644)
         self.cli("init")
-        note = self.root / "ICM-HANDOFF.md"
+        note = self.root / "STELLINE-HANDOFF.md"
         note.chmod(0o444)
         before = tree(self.root)
         self.cli("handoff", "--expect", self.cli("handoff")["revision"], "--goal", "G",
@@ -603,16 +639,41 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--companions", action="store_true",
+                        help="Also run the Compaction and Bridge exercises (including disposable Git)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     Portable.fixtures = args.fixtures
     tests = unittest.defaultTestLoader.loadTestsFromTestCase(Portable)
-    required = set("init conflict move museum quotes links dirty_code completed_stage "
+    required = set("init stelline_compatibility conflict move museum quotes links dirty_code completed_stage "
                    "competing interrupted boundaries manual preserve_review first_review "
                    "permission init_preflight cite_review manual_refs edit_pause "
                    "review_draft modes_and_routes quote_edges contract_loss plain_context "
                    "old_workflow manual_tag owners readonly review_text legacy_paths "
                    "nested_quotes quote_citations missing_stage_review annotation".split())
+    if args.companions:
+        spec = importlib.util.spec_from_file_location("companions", KIT / "evals/companions.py")
+        suite = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(suite)
+        suite.Companions.fixtures = args.fixtures
+        tests.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(suite.Companions))
+        required.update("shadow_cycles shadow_prior_and_conflict shadow_budget shadow_change "
+                        "shadow_privacy shadow_markdown shadow_unknown shadow_stage "
+                        "bridge_overlay bridge_rehearsal bridge_git bridge_moves bridge_drift "
+                        "bridge_undo_conflict bridge_unsafe bridge_interruption compact_after_bridge "
+                        "bridge_concurrent bridge_owner_and_manifest bridge_edited_owner "
+                        "bridge_undetected_consumer bridge_opt_in_status bridge_unreviewed_files "
+                        "bridge_new_owner bridge_recovery_edit bridge_interrupted_exit "
+                        "bridge_inverse_inventory bridge_unselected_target "
+                        "bridge_parent_access bridge_prejournal_access "
+                        "shadow_writer_interleaving bridge_binary_after_move "
+                        "bridge_spaced_owner bridge_project_modes bridge_missing_source_parent "
+                        "bridge_legacy_owner_spans bridge_interrupted_prune "
+                        "bridge_relative_handoff_link bridge_handoff_as_target "
+                        "bridge_handwritten_evidence "
+                        "bridge_transient_handoff_links bridge_transient_handoff_rehearsal "
+                        "bridge_inherited_setgid "
+                        "bridge_check_reverted shadow_approval_race stelline_launcher".split())
     present = {case.id().split(".test_")[-1] for case in tests}
     result = unittest.TestResult()
     tests.run(result)

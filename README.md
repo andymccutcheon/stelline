@@ -1,33 +1,48 @@
-# icm-lab
+# Stelline
 
-**ICM Lab** is an agent skill that designs any process, idea, or problem into an **ICM workspace** (folder structure as agent architecture), or restructures an existing folder, repo, or vault into one. It follows the open [Agent Skills](https://agentskills.io) format, so it works in any agent that reads `SKILL.md` (Codex, Gemini CLI, Hermes Agent, Claude Code, Cursor, GitHub Copilot and others) and in any model you hand the folder to.
+**Stelline keeps project memory in files you own.** Pause work with one assistant, open the folder with another and pick up from the last checked result. A person can read and edit the same files.
 
-This independent project builds on [icm-architect](https://github.com/RinDig/icm-architect/tree/8bc2f5610d3843b3ffa31a142effe6b6337fef3c) at `8bc2f56` and includes the local continuity prototype. The [MIT license](LICENSE) and Jake Van Clief’s original copyright notice are preserved.
+> **v0.1.0 preview.** Start with Core for everyday handoffs. Compaction is optional and works alongside your assistant's own summaries. Bridge's workspace changes are experimental. Try the [disposable exercise](evals/companions.md) first. Back up unfinished work, including untracked files, before you approve a migration.
 
-ICM (Interpretable Context Methodology) replaces orchestration code with structure: numbered folders carry sequencing, hierarchy carries context scoping, plain markdown files carry state. One agent, reading the right files at the right moment, does the work of a multi-agent framework, and a person can open any folder and see what state the system is in.
+**[Start here: Stelline user guide](USER-GUIDE.md)** — Follow one museum label from the first draft to a fresh chat and final review.
+
+Stelline is a portable [Agent Skill](https://agentskills.io) for setting up a project, organizing a repeatable workflow or adopting an existing workspace. It uses **Interpretable Context Methodology (ICM)**: numbered folders put steps in order, short instructions tell readers where to look, and Markdown records progress.
+
+This independent project builds on [icm-architect](https://github.com/RinDig/icm-architect/tree/8bc2f5610d3843b3ffa31a142effe6b6337fef3c) at `8bc2f56`. The [MIT license](LICENSE) and Jake Van Clief’s original copyright notice are preserved.
 
 - Paper: [Interpretable Context Methodology: Folder Structure as Agent Architecture](https://arxiv.org/abs/2603.16021) (Van Clief & McDermott)
 - Community: [Clief Notes](https://www.skool.com/cliefnotes)
 
-## Start small: make a project resumable
+## Stelline Core: make a project resumable
 
-Ask **“Set up ICM here”** with this kit available, or use the [two-file manual instructions](references/continuity.md). For a new folder, the entire footprint is:
+Ask **“Set up Stelline here”** with this kit available, or use the [two-file manual instructions](references/continuity.md). For a new folder, the entire footprint is:
 
 ```text
-AGENTS.md          Where to start
-ICM-HANDOFF.md     Goal, progress, blocker, next action and evidence
+AGENTS.md               Where to start
+STELLINE-HANDOFF.md     Goal, progress, blocker, next action and evidence
 ```
 
 Ask **“Continue”**, **“Pause here”** or **“Finish”**. With a different assistant, copy the folder and say **“Read AGENTS.md and continue.”** No chat history or service required. Reusing a workflow for a *new* project is different: start from blank templates, not a copy of someone's work.
 
-Prefer a terminal? From this kit, point the optional helper at an existing folder:
+Prefer a terminal? From the `stelline` folder on macOS or Linux, point the local command at an existing project folder:
 
 ```sh
-python3 -IB scripts/icm.py init "/path/to/project"
-python3 -IB scripts/icm.py handoff "/path/to/project"
+./stelline init "/path/to/project"
+./stelline handoff "/path/to/project"
 ```
 
-Read existing instructions first. Setup is opt-in, not a migration. See [the guide](references/continuity.md) for adopting an existing handoff, recording checks, and trying the [museum example](evals/fixtures/museum/). No packages, database or background service. Automated writes require POSIX locks; the files work without Python.
+`./stelline --help` lists the commands. For Core alone, copy `scripts/stelline.py` and run `python3 -IB stelline.py` with the same arguments. No installation is required.
+
+**Already using an ICM workspace?** Follow the existing `AGENTS.md` route. Stelline keeps the current handoff, including `ICM-HANDOFF.md`, and understands the same ICM v2 markers. [Compatibility and setup details](references/continuity.md#existing-workspaces).
+
+Read existing instructions first. Setup is opt-in. See [the guide](references/continuity.md) for adopting an existing handoff, recording checks, and trying the [museum example](evals/fixtures/museum/). No packages, database or background service. Automated writes require POSIX locks; the files work without Python.
+
+## Two optional companions
+
+- **[Stelline Compaction](references/compaction.md)** (`./stelline compact`) — “Show me what would survive compaction.” Preview the exact Markdown, see what was left out, and check the result against current files. Works alongside a live session without changing it.
+- **[Stelline Bridge](references/bridge.md)** (`./stelline bridge`) — “Let me try this on an unfinished project.” Start with a read-only assessment or an external overlay. Rehearse a change and its reversal before deciding whether to apply it.
+
+[Try both on a disposable project](evals/companions.md). The original two-file workflow still works on its own.
 
 ## What it does
 
@@ -36,7 +51,7 @@ For larger workflows there are two design modes:
 - **Build**: extracts the structure already present in how you describe your work (the stages, the checks, what's stable vs. per-run), picks a form, and scaffolds the smallest workspace that carries it.
 - **Restructure**: audits an existing folder, classifies every file (catalog / contract / factory / product / dead), finds what points at each one, proposes a migration map for approval, then migrates and validates.
 
-Every ICM is built from three primitives: a **sequence** (numbered steps, each one's output the next one's input), a **shelf** (a folder of same-shaped files), and a **catalog** (a small file that points down). The forms are recipes over them: **Pipeline**, **Record library**, **Knowledge bundle** (including one built from transcripts and research, with every quote checked against its source), **Context map**, and **System map**. They nest.
+Stelline builds workflows from three ICM primitives: a **sequence** (numbered steps, each one's output the next one's input), a **shelf** (a folder of same-shaped files), and a **catalog** (a small file that points down). The forms are recipes over them: **Pipeline**, **Record library**, **Knowledge bundle** (including one built from transcripts and research, with every quote checked against its source), **Context map**, and **System map**. They nest.
 
 Every step ends at a **check** (a person, a script, or a small model) so a wrong turn is caught before the next step amplifies it. Every result is validated with the **walk test**: an agent with no memory must orient, act, and report status from the files alone.
 
@@ -46,9 +61,9 @@ The workspaces it builds are plain folders and markdown with `AGENTS.md` as the 
 
 Do not overwrite an existing skill or a locally customized continuity suite. A separate checkout works without installing anything.
 
-Keep the folder named `icm-lab`: a skill's name must match its folder. For a copy or upload, use only the tracked project files, not Git metadata or local working notes.
+Keep the folder named `stelline`: a skill's name must match its folder. Include `SKILL.md`, the guides, `LICENSE`, `references/`, `assets/`, `scripts/`, `evals/` and the `stelline` launcher. Leave out Git metadata and local working notes.
 
-| Agent | Put the `icm-lab/` folder in |
+| Agent | Put the `stelline/` folder in |
 |---|---|
 | Codex | `~/.agents/skills/` (all projects) or `.agents/skills/` in a repo |
 | Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` |
@@ -60,17 +75,22 @@ Keep the folder named `icm-lab`: a skill's name must match its folder. For a cop
 
 One copy in `~/.agents/skills/` serves Codex and Gemini CLI, and Hermes can be pointed at it.
 
-Then ask your agent to "ICM this", "structure this for agents", or "build me a workspace for X".
+Then ask your agent to “Set up Stelline here”, “Structure this for agents” or “Build me a workspace for X”.
 
 ## What's inside
 
 - `SKILL.md`: the method. Load it first; it routes to the rest.
 - `references/`: the detail, read only when a step needs it.
 - `assets/templates/`: blank starters a workspace copies.
-- `scripts/`: optional standard-library Python. Run `icm.py` from the kit. Copy other helpers to `_tools/` only if needed. They check that links and input paths resolve, draw a workspace (or several) as one interactive graph, generate indexes, and check quotes against their sources. An agent without a shell can skip them.
+- `stelline`: local command for Core, Compaction and Bridge. It requires a POSIX shell and Python 3.9 or newer.
+- `scripts/`: optional standard-library Python. Core’s `stelline.py` works alone. Run `compact.py` and `bridge.py` from the trusted kit with their sibling modules. Copy the other utilities to `_tools/` only if needed. They check that links and input paths resolve, draw a workspace (or several) as one interactive graph, generate indexes, and check quotes against their sources. An agent without a shell can skip them.
 
-## Verify the prototype
+## Verify the preview
 
-From the kit: `python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json`. The offline suite makes disposable copies, not changes to your project. It does not measure real-world speed or guarantee an assistant follows instructions. See the [fresh-reader comparisons](evals/README.md) for results and limits. The held-out exercise matched ordinary Markdown; faster delivery and less human rework have not been demonstrated in live projects.
+From the kit: `python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json`. Add `--companions` for the full suite, including a disposable Git exercise. The offline suite makes disposable copies, not changes to your project. It does not measure real-world speed or guarantee an assistant follows instructions. See the [fresh-reader comparisons](evals/README.md) for results and limits. The held-out exercise matched ordinary Markdown; faster delivery and less human rework have not been demonstrated in live projects.
 
-MIT licensed, like the protocol it serves.
+## Contributing and security
+
+See [Contributing](CONTRIBUTING.md) for tests and pull requests. Report vulnerabilities through the [security policy](SECURITY.md). Keep project notes and rehearsal copies private.
+
+[MIT license](LICENSE).

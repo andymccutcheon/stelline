@@ -1,4 +1,4 @@
-# ICM Core
+# Stelline Core: ICM workspace design
 
 The detail behind the invariants, from the ICM paper (arXiv:2603.16021) and production workspaces. Read this when writing contracts, arguing a structural call, or checking a workspace against the method.
 
@@ -47,7 +47,7 @@ Do NOT load: other stages' references, earlier runs, the whole `_shared/` folder
 A person reads the draft aloud and confirms the argument order survived from research. Edit in place; the next stage reads whatever is here.
 ```
 
-Rules: inputs are exact backticked paths, split working vs reference. The process is numbered and short; constraints live in L3 files, not restated here, and a step that is code names its command. Commands run from the workspace root and say `python`; use `python3` or `py` where that is the name. Exactly one check, stated as something a person, a script or a small model does, never a vague "review". For helper-managed stages let `icm.py check --record` write `check.md`; never edit that receipt by hand. Other automated reviews should give a reason for failure and bind the verdict to its material inputs, outputs, rule and reviewer. A bare pass is not current evidence.
+Rules: inputs are exact backticked paths, split working vs reference. The process is numbered and short; constraints live in L3 files, not restated here, and a step that is code names its command. Commands run from the workspace root and say `python`; use `python3` or `py` where that is the name. Exactly one check, stated as something a person, a script or a small model does, never a vague "review". For helper-managed stages let `stelline.py check --record` write `check.md`; never edit that receipt by hand. Other automated reviews should give a reason for failure and bind the verdict to its material inputs, outputs, rule and reviewer. A bare pass is not current evidence.
 
 ## Naming
 

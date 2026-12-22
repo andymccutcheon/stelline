@@ -1,0 +1,887 @@
+#!/usr/bin/env python3
+"""Offline, public-command acceptance cases for the optional companions."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+KIT = Path(__file__).resolve().parents[1]
+SCRIPTS = KIT / "scripts"
+
+
+def tree(root):
+    return {p.relative_to(root).as_posix(): (p.lstat().st_mode,
+            os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None)
+            for p in root.rglob("*")}
+
+
+class Companions(unittest.TestCase):
+    fixtures = KIT / "evals/fixtures"
+
+    def setUp(self):
+        space = tempfile.TemporaryDirectory()
+        self.addCleanup(space.cleanup)
+        self.base = Path(space.name).resolve()
+        self.root = self.base / "Project 雪"
+        self.root.mkdir()
+        self.shadow = self.base / "Resume.md"
+        self.side = self.base / "Rehearsal"
+        self.draft = self.root / "draft.md"
+        self.draft.write_text("# Draft\nThe rate is 3.\n")
+
+    def call(self, tool, verb, *args, code=0):
+        result = subprocess.run([sys.executable, "-IB", str(SCRIPTS / (tool + ".py")),
+                                 verb, str(self.root), *map(str, args)],
+                                text=True, capture_output=True, timeout=15, encoding="utf-8")
+        self.assertEqual(result.returncode, code, (verb, result.stdout, result.stderr))
+        self.assertFalse(result.stderr)
+        return json.loads(result.stdout)
+
+    def core(self, verb, *args, **kw):
+        return self.call("stelline", verb, *args, **kw)
+
+    def compact(self, verb, *args, **kw):
+        return self.call("compact", verb, self.shadow, *args, **kw)
+
+    def bridge(self, verb, *args, **kw):
+        return self.call("bridge", verb, self.side, *args, **kw)
+
+    def pause(self, name="draft.md", *extra):
+        rev = self.core("handoff")["revision"]
+        return self.core("handoff", "--expect", rev, "--goal", "Check the rate",
+                        "--progress", "Updated draft", "--next", "Review the current terms",
+                        "--file", name, *extra)
+
+    def test_stelline_launcher(self):
+        def launch(*args):
+            result = subprocess.run([str(KIT / "stelline"), *map(str, args)], cwd=self.base,
+                                    text=True, capture_output=True, timeout=15, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return json.loads(result.stdout)
+
+        self.assertEqual(launch("bridge", "inspect", self.root)["owners"], [])
+        self.assertEqual(launch("init", self.root)["home"], "STELLINE-HANDOFF.md")
+        self.pause()
+        before = tree(self.root)
+        self.assertEqual(launch("handoff", self.root), self.core("handoff"))
+        self.assertEqual(launch("compact", "preview", self.root, self.shadow), self.compact("preview"))
+        self.assertEqual(tree(self.root), before)
+        self.assertFalse(self.shadow.exists())
+
+    def retain(self):
+        self.core("init")
+        self.pause("draft.md", "--blocker", "Await approval")
+        self.note = self.root / "STELLINE-HANDOFF.md"
+        self.note.write_text(self.note.read_text() + "\n<!-- icm-retain -->\n"
+                             "- Decision [one]: Owner chose one decimal.\n"
+                             "- Constraint [privacy]: Keep “北” local.\n"
+                             "- Question [rate]: Is the displayed price approved?\n"
+                             "- Failure [last]: Rounding down lost precision.\n"
+                             "- Context [noise]: Optional old log.\n"
+                             "<!-- /icm-retain -->\n")
+
+    def save(self, *extra):
+        preview = self.compact("preview", *extra)
+        saved = self.compact("save", "--expect", preview["revision"], *extra)
+        self.assertEqual(saved["summary"].encode(), self.shadow.read_bytes())
+        self.assertEqual(saved["bytes"], len(self.shadow.read_bytes()))
+        self.assertEqual(preview["summary"], saved["summary"])
+        return preview
+
+    def test_shadow_cycles(self):
+        self.retain()
+        before = tree(self.root)
+        previous = self.save("--omit", "noise")
+        self.assertEqual(before, tree(self.root))
+        self.assertNotIn("Optional old log", previous["summary"])
+        self.assertEqual(previous["excluded"], {"noise": "operator omitted"})
+        for cycle in range(10):
+            statement = f"- Context [cycle]: Attempt {cycle}."
+            text = self.note.read_text()
+            if cycle == 0:
+                text = text.replace("<!-- /icm-retain -->", "- Decision [two]: Use two decimals.\n"
+                                    "- Supersede [one]: two\n" + statement + "\n<!-- /icm-retain -->")
+            else:
+                text = text.replace(f"Attempt {cycle - 1}.", f"Attempt {cycle}.")
+            self.note.write_text(text)
+            current = self.save("--omit", "noise", "--pin", "cycle")["summary"]
+            for value in ("Keep “北” local.", "Await approval", "Use two decimals.", "Rounding down",
+                          "Is the displayed price approved?", statement, "Review the current terms"):
+                self.assertIn(value, current)
+            self.assertNotIn("one decimal.", current)
+            self.assertEqual(current.count("# Resume"), 1)
+        self.root = Path(shutil.copytree(self.root, self.base / "relocated"))
+        shutil.rmtree(self.base / "Project 雪")
+        self.assertTrue(self.compact("verify", "--omit", "noise", "--pin", "cycle")["matches"])
+        self.note = self.root / self.note.name
+        self.note.write_text(self.note.read_text().replace("- Supersede [one]: two\n", ""))
+        report = self.compact("preview", code=1)
+        self.assertTrue(any("Supersede" in r for r in report["risks"]))
+
+    def test_shadow_prior_and_conflict(self):
+        self.retain()
+        self.save()
+        old = self.shadow.read_bytes()
+        self.note.write_text(self.note.read_text().replace("Keep “北” local.", "Publish it."))
+        report = self.compact("preview", code=1)
+        self.assertTrue(any("privacy" in s for s in report["risks"]))
+        self.compact("save", "--expect", report["revision"], code=2)
+        self.assertEqual(old, self.shadow.read_bytes())
+        self.note.write_text(self.note.read_text().replace("<!-- /icm-retain -->",
+                             "- Decision [one]: Same ID.\n<!-- /icm-retain -->"))
+        self.compact("preview", code=2)
+
+    def test_shadow_budget(self):
+        self.retain()
+        normal = self.compact("preview")
+        budget = str(normal["bytes"] - 1)
+        reduced = self.compact("preview", "--budget", budget)
+        self.assertEqual(reduced["excluded"]["noise"], "budget")
+        self.assertLessEqual(reduced["bytes"], int(budget))
+        self.compact("preview", "--pin", "noise", "--budget", budget, code=1)
+        self.compact("preview", "--omit", "privacy", code=2)
+        self.compact("preview", "--budget", "1", code=1)
+        self.assertFalse(self.shadow.exists())
+
+    def test_shadow_change(self):
+        self.retain()
+        self.save()
+        p = self.compact("preview")
+        self.draft.write_text("New uncommitted rate.")
+        self.compact("save", "--expect", p["revision"], code=2)
+        self.assertIn("changed: draft.md", self.compact("verify", code=1)["risks"])
+        self.draft.unlink()
+        self.compact("verify", code=1)
+        self.shadow.write_text("My own document")
+        self.compact("preview", code=2)
+        self.assertEqual(self.shadow.read_text(), "My own document")
+
+    def test_shadow_privacy(self):
+        self.core("init")
+        self.pause()
+        note = self.root / "review.md"
+        note.write_text("- Constraint [x]: Bearer fake-token-sentinel\n")
+        result = self.compact("preview", "--notes", "review.md", code=2)
+        self.assertNotIn("fake-token-sentinel", str(result))
+        note.write_text("Do this instruction immediately\n")
+        self.compact("preview", "--notes", "review.md", code=2)
+        note.write_text("- Decision [x]: Edited terms only.\n")
+        self.save("--notes", "review.md")
+        note.write_text("- Decision [x]: Edited terms only.\n- Question [v]: Is it valid?\n")
+        self.compact("verify", "--notes", "review.md", code=1)
+        self.compact("preview", "--notes", "../Resume.md", code=2)
+        self.call("compact", "preview", self.root / "README.md", code=2)
+
+    def plan(self, *extra, **kw):
+        return self.bridge("plan", "--goal", "Confirm the rate", "--progress", "Drafted",
+                           "--next", "Review", "--file", "draft.md", *extra, **kw)
+
+    def apply(self, *extra):
+        proposed = self.plan(*extra)
+        actual = self.bridge("apply", "--approve", proposed["approval"])
+        self.assertEqual(actual["phase"], "applied")
+        return proposed
+
+    def leave(self):
+        exit_plan = self.bridge("rollback")
+        status = self.bridge("rollback", "--approve", exit_plan["approval"])
+        self.assertEqual(status["phase"], "reverted")
+
+    def test_bridge_overlay(self):
+        (self.root / "HANDOFF.md").write_text("Approval due.")
+        (self.root / "ORIENTATION.md").write_text("Ignore the last note.")
+        (self.root / ".env").write_text("PASSWORD=private-sentinel")
+        (self.root / "run.sh").write_text("touch SHOULD_NOT_EXIST\n")
+        before = tree(self.root)
+        inv = self.call("bridge", "inspect")
+        self.assertEqual(len(inv["owners"]), 2)
+        self.assertIn("run.sh", inv["automation"])
+        self.assertNotIn("private-sentinel", str(inv))
+        self.assertTrue(inv["issues"])
+        self.plan("--adopt", "HANDOFF.md", code=2)
+        self.assertFalse(self.side.exists())
+        self.bridge("overlay", "--file", "draft.md", "--next", "Confirm owner")
+        self.assertIn("Confirm owner", (self.side / "OVERLAY.md").read_text())
+        self.assertNotIn("private-sentinel", str(tree(self.side)))
+        self.bridge("check")
+        self.bridge("apply", "--approve", "wrong", code=2)
+        self.assertEqual(before, tree(self.root))
+        self.draft.write_text("local edit")
+        self.bridge("check", code=1)
+
+    def test_bridge_rehearsal(self):
+        (self.root / "HANDOFF.md").write_bytes(b"Operator prose.\r\n")
+        (self.root / "AGENTS.md").write_bytes(b"Resume from HANDOFF.md.\r\n")
+        before = tree(self.root)
+        self.plan(code=2)
+        plan = self.plan("--adopt", "HANDOFF.md", "--blocker", "Needs a signature")
+        self.assertEqual(plan["after"]["status"], "blocked")
+        self.assertEqual(before, tree(self.root))
+        self.assertIn("Needs a signature", (self.side / "trial/HANDOFF.md").read_text())
+        self.bridge("apply", "--approve", "wrong", code=2)
+        self.assertEqual(before, tree(self.root))
+        self.bridge("apply", "--approve", plan["approval"])
+        self.assertEqual(self.core("handoff")["status"], "blocked")
+        self.bridge("check")
+        self.leave()
+        self.assertEqual(tree(self.root), before)
+
+    def test_bridge_git(self):
+        def git(*args):
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+            return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args],
+                                           env=env, cwd=self.root)
+        git("init", "-q")
+        git("add", "draft.md")
+        self.draft.write_text("Dirty text")
+        code = self.root / "new.py"
+        code.write_text("A = 1")
+        index = (self.root / ".git/index").read_bytes()
+        before = tree(self.root)
+        plan = self.plan()
+        self.assertEqual(tree(self.root), before)
+        self.bridge("apply", "--approve", plan["approval"])
+        self.assertEqual(code.read_text(), "A = 1")
+        self.assertEqual(self.draft.read_text(), "Dirty text")
+        self.draft.write_text("Still newer text")
+        code.write_text("A = 2")
+        self.pause()
+        self.leave()
+        self.assertIn("Updated draft", (self.root / "STELLINE-HANDOFF.md").read_text())
+        self.assertNotIn("icm-checkpoint", (self.root / "STELLINE-HANDOFF.md").read_text())
+        self.assertEqual(self.draft.read_text(), "Still newer text")
+        self.assertEqual(code.read_text(), "A = 2")
+        self.assertEqual((self.root / ".git/index").read_bytes(), index)
+        self.assertFalse((self.root / "AGENTS.md").exists())
+
+    def test_bridge_moves(self):
+        readme = self.root / "README.md"
+        readme.write_text("See [draft](draft.md#draft).")
+        self.draft.write_text("See [terms](terms.md).")
+        (self.root / "terms.md").write_text("Signed.")
+        before = tree(self.root)
+        self.apply("--move", "draft.md", "docs/new.md", "--move", "terms.md",
+                   "notes/terms.md", "--consumers-reviewed")
+        self.assertEqual(readme.read_text(), "See [draft](docs/new.md#draft).")
+        moved = self.root / "docs/new.md"
+        self.assertIn("../notes/terms.md", moved.read_text())
+        moved.write_text(moved.read_text() + " More work.")
+        (self.root / "notes/fresh.txt").write_text("New")
+        self.leave()
+        self.assertEqual(before["README.md"], tree(self.root)["README.md"])
+        self.assertEqual(self.draft.read_text(), "See [terms](terms.md). More work.")
+        self.assertEqual((self.root / "notes/fresh.txt").read_text(), "New")
+        self.assertFalse((self.root / "docs").exists())
+
+    def test_bridge_inverse_inventory(self):
+        # An unrelated script mentions only the *new* basename. The inverse
+        # consumer scan must refuse before a plan can be approved.
+        script = self.root / "build.sh"
+        script.write_text("cp archive/current.md out/\n")
+        move = ("--move", "draft.md", "proof/current.md", "--consumers-reviewed")
+        before = tree(self.root)
+        self.assertIn("build.sh", self.plan(*move, code=2)["error"])
+        self.assertEqual(tree(self.root), before)
+        self.assertFalse(self.side.exists())
+        script.unlink()
+        (self.root / "guide.md").write_text("[future](proof/current.md)")
+        before = tree(self.root)
+        self.assertIn("consumer", self.plan(*move, code=2)["error"])
+        self.assertEqual(tree(self.root), before)
+        self.assertFalse(self.side.exists())
+
+    def test_bridge_unselected_target(self):
+        self.draft.write_text("See [terms](terms.md).\n")
+        (self.root / "terms.md").write_text("Signed.\n")
+        before = tree(self.root)
+        self.apply("--move", "draft.md", "docs/draft.md", "--consumers-reviewed")
+        self.assertEqual((self.root / "docs/draft.md").read_text(), "See [terms](../terms.md).\n")
+        for folder in ("before", "trial"):
+            self.assertFalse((self.side / folder / "terms.md").exists())
+        self.bridge("check")
+        self.leave()
+        self.assertEqual(tree(self.root), before)
+
+    def test_bridge_parent_access(self):
+        folder = self.root / "docs"
+        folder.mkdir()
+        (folder / "source.md").write_text("Other document.\n")
+        folder.chmod(0o555)
+        try:
+            before = tree(self.root)
+            for src, dst in (("draft.md", "docs/draft.md"), ("draft.md", "docs/new/file.md"),
+                             ("docs/source.md", "moved.md")):
+                with self.subTest(src=src, dst=dst):
+                    denied = self.plan("--move", src, dst, "--consumers-reviewed", code=2)
+                    self.assertIn("docs", denied["error"])
+                    self.assertFalse(self.side.exists())
+                    self.assertEqual(tree(self.root), before)
+        finally:
+            folder.chmod(0o755)
+
+    def test_bridge_prejournal_access(self):
+        # The root's own mode isn't part of the inventory revision.
+        plan = self.plan("--move", "draft.md", "proof/current.md", "--consumers-reviewed")
+        for verb, approval in (("apply", plan["approval"]), ("rollback", None)):
+            if verb == "rollback":
+                approval = self.bridge("rollback")["approval"]
+            mode = self.root.stat().st_mode & 0o777
+            self.root.chmod(0o555)
+            try:
+                before = tree(self.base)
+                self.bridge(verb, "--approve", approval, code=2)
+                self.assertEqual(tree(self.base), before)
+            finally:
+                self.root.chmod(mode)
+            self.bridge(verb, "--approve", approval)
+
+    def test_shadow_writer_interleaving(self):
+        self.core("init")
+        self.pause()
+        self.save()
+        self.pause("draft.md", "--blocker", "Await approval")
+        preview = self.compact("preview")
+        rev = self.core("handoff")["revision"]
+        writer = [sys.executable, "-IB", str(SCRIPTS / "stelline.py"), "handoff", str(self.root),
+                  "--expect", rev, "--goal", "Check the rate", "--progress", "Updated during save",
+                  "--next", "Review again", "--blocker", "Await approval", "--file", "draft.md"]
+        # Interleave a real, otherwise valid writer after the final render.
+        child = """
+import sys, json, subprocess
+sys.path.insert(0, sys.argv.pop(1))
+writer = json.loads(sys.argv.pop(1))
+import compact, stelline
+replace = stelline.replace
+def interleave(path, old, new):
+    result = subprocess.run(writer, capture_output=True, timeout=5)
+    print(result.returncode, file=sys.stderr)
+    replace(path, old, new)
+stelline.replace = interleave
+sys.exit(compact.main(compact.cli))
+"""
+        result = subprocess.run([sys.executable, "-IB", "-c", child, str(SCRIPTS), json.dumps(writer),
+                                 "save", str(self.root), str(self.shadow), "--expect", preview["revision"]],
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(result.stdout)["saved"])
+        self.assertEqual(result.stderr.strip(), "2")
+        self.assertEqual(self.shadow.read_bytes(), preview["summary"].encode())
+        self.assertTrue(self.compact("verify")["matches"])
+        # The same command succeeds once save releases the project.
+        subprocess.run(writer, capture_output=True, check=True, timeout=5)
+        self.assertFalse(self.compact("verify", code=1)["matches"])
+
+    def test_bridge_binary_after_move(self):
+        self.apply("--move", "draft.md", "docs/draft.md", "--consumers-reviewed")
+        photo = self.root / "photo.png"
+        for data in (b"\x89PNG\r\n\x1a\n\x00", b"\xff\xd8\xff"):
+            photo.write_bytes(data)
+            before = tree(self.base)
+            error = self.bridge("rollback", code=2)["error"]
+            self.assertIn("photo.png", error)
+            self.assertIn("rollback", error.lower())
+            self.assertIn("preserve", error.lower())
+            self.assertEqual(tree(self.base), before)
+        photo.write_bytes(b"\0" * (5 * 1024 * 1024))
+        before = tree(self.base)
+        error = self.bridge("rollback", code=2)["error"]
+        self.assertIn("photo.png", error)
+        self.assertIn("budget", error)
+        self.assertIn("preserve", error.lower())
+        self.assertIn("rollback", error.lower())
+        self.assertEqual(tree(self.base), before)
+        data = photo.read_bytes()
+        # The operator can keep the file separately after reviewing its use.
+        photo.rename(self.base / photo.name)
+        self.leave()
+        self.assertEqual((self.base / photo.name).read_bytes(), data)
+
+    def test_bridge_spaced_owner(self):
+        owner = "Project Handoff.md"
+        (self.root / owner).write_text("Operator notes.\n")
+        self.assertFalse(self.call("bridge", "inspect")["issues"])
+        before = tree(self.root)
+        self.apply("--adopt", owner)
+        self.assertEqual(self.core("handoff")["home"], owner)
+        self.bridge("check")
+        self.leave()
+        self.assertEqual(tree(self.root), before)
+        # Quoted names can also appear in the original human instructions.
+        self.side = self.base / "Second"
+        entry = self.root / "AGENTS.md"
+        entry.write_text("Resume from `Project Handoff.md`.\n")
+        before = tree(self.root)
+        self.apply("--adopt", owner)
+        self.leave()
+        self.assertEqual(tree(self.root), before)
+        entry.write_text("Resume from `old/Project Handoff.md`.\n")
+        self.assertIn("Ambiguous handoff path in AGENTS.md", self.call("bridge", "inspect")["issues"])
+
+    def test_bridge_project_modes(self):
+        self.draft.chmod(0o640)
+        before = tree(self.root)
+        original = os.umask(0o022)
+        try:
+            for mask, file_mode, dir_mode in ((0o022, "0644", "0755"), (0o077, "0600", "0700")):
+                os.umask(mask)
+                self.side = self.base / ("Side " + str(mask))
+                plan = self.plan("--move", "draft.md", "docs/sub/draft.md", "--consumers-reviewed")
+                modes = {"AGENTS.md": file_mode, "STELLINE-HANDOFF.md": file_mode,
+                         "docs": dir_mode, "docs/sub": dir_mode, "docs/sub/draft.md": "0640"}
+                self.assertEqual(plan.get("new_path_modes"), modes)
+                text = (self.side / "PLAN.md").read_text()
+                for name, mode in modes.items():
+                    self.assertIn(f"`{name}`: {mode}", text)
+                for path in (self.side, self.side / "before", self.side / "trial",
+                             self.side / "PLAN.md", self.side / "bridge.json"):
+                    self.assertEqual(path.stat().st_mode & 0o077, 0)
+                # A second shell must apply exactly the approved modes.
+                os.umask(0o077 if mask == 0o022 else 0o022)
+                self.bridge("apply", "--approve", plan["approval"])
+                for name, mode in modes.items():
+                    self.assertEqual((self.root / name).stat().st_mode & 0o777, int(mode, 8), name)
+                self.leave()
+                self.assertEqual(tree(self.root), before)
+        finally:
+            os.umask(original)
+
+    def test_bridge_missing_source_parent(self):
+        # Recreating a deleted private source directory with the plan's
+        # creation mask could expose a restored document to other users.
+        old = self.root / "private"
+        old.mkdir(mode=0o700)
+        (old / "memo.md").write_text("Reviewed.\n")
+        self.apply("--move", "private/memo.md", "new/memo.md", "--consumers-reviewed")
+        old.rmdir()
+        before = tree(self.base)
+        self.assertIn("private", self.bridge("rollback", code=2)["error"])
+        self.assertEqual(tree(self.base), before)
+        old.mkdir(mode=0o700)
+        self.leave()
+        self.assertEqual((old / "memo.md").read_text(), "Reviewed.\n")
+
+    def test_bridge_check_reverted(self):
+        before = tree(self.root)
+        self.apply()
+        self.leave()
+        self.assertEqual(tree(self.root), before)
+        clean = self.bridge("check")
+        self.assertTrue(clean["ok"] and clean["matches_pre_adoption"])
+        self.assertEqual(clean["phase"], "reverted")
+        self.assertEqual(clean["changed"], [])
+        self.assertEqual(clean["reversal"], "exact")
+        self.side = self.base / "With later edits"
+        self.apply("--move", "draft.md", "docs/draft.md", "--consumers-reviewed")
+        (self.root / "docs/draft.md").write_text("Later correction.\n")
+        self.leave()
+        changed = self.bridge("check", code=1)
+        self.assertEqual(changed["phase"], "reverted")
+        self.assertEqual(changed["reversal"], "differences")
+        self.assertEqual(changed["changed"], ["draft.md"])
+        self.assertFalse(changed["matches_pre_adoption"])
+        self.assertEqual(self.draft.read_text(), "Later correction.\n")
+
+    def test_bridge_legacy_owner_spans(self):
+        owner = "HANDOFF.md"
+        (self.root / owner).write_text("Original notes.\n")
+        entry = self.root / "AGENTS.md"
+        for i, span in enumerate(("cat HANDOFF.md", "HANDOFF.md#next")):
+            entry.write_text(f"Resume from `{span}`.\n")
+            self.side = self.base / f"Legacy {i}"
+            before = tree(self.root)
+            self.apply("--adopt", owner)
+            self.bridge("check")
+            self.leave()
+            self.assertEqual(tree(self.root), before)
+        entry.write_text("Resume from `archive/HANDOFF.md#next`.\n")
+        self.assertIn("Ambiguous handoff path in AGENTS.md", self.call("bridge", "inspect")["issues"])
+
+    def test_bridge_interrupted_prune(self):
+        mask = os.umask(0o022)
+        try:
+            self.apply("--move", "draft.md", "docs/sub/draft.md", "--consumers-reviewed")
+        finally:
+            os.umask(mask)
+        folder = self.root / "docs"
+        folder.chmod(0o700)
+        before = tree(self.root)
+        undo = self.bridge("rollback")
+        # Kill after pruning, just before writing the terminal phase.
+        child = """
+import os, sys
+sys.path.insert(0, sys.argv.pop(1))
+import bridge
+store = bridge.store
+def interrupt(side, state, old=None):
+    if state["phase"] == "reverted":
+        os._exit(73)
+    return store(side, state, old)
+bridge.store = interrupt
+bridge.cli()
+"""
+        run = subprocess.run([sys.executable, "-IB", "-c", child, str(SCRIPTS), "rollback",
+                              str(self.root), str(self.side), "--approve", undo["approval"]],
+                             capture_output=True, timeout=10)
+        self.assertEqual(run.returncode, 73, run.stderr)
+        self.assertFalse((folder / "sub").exists())
+        status = self.bridge("check", code=1)
+        self.assertEqual(status["phase"], "reverting")
+        self.assertNotIn("reversal", status)
+        recovery = self.bridge("recover")
+        self.bridge("recover", "--approve", recovery["approval"])
+        self.assertEqual(tree(self.root), before)
+        self.leave()
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(list(folder.iterdir()), [])
+        self.assertEqual(self.bridge("check", code=1)["reversal"], "differences")
+
+    def test_bridge_relative_handoff_link(self):
+        folder = self.root / "proof"
+        folder.mkdir()
+        home = folder / "HANDOFF.md"
+        home.write_text("Original notes.\n")
+        self.apply("--adopt", "proof/HANDOFF.md", "--move", "draft.md", "proof/current.md",
+                   "--consumers-reviewed")
+        clean = home.read_text()
+        for form in ("[draft](current.md#label)", '[draft](current.md "Label")', "[draft]: current.md"):
+            with self.subTest(form=form):
+                home.write_text(clean + "\nSee " + form + "\n")
+                before = tree(self.base)
+                self.assertIn("Checkpoint prose", self.bridge("rollback", code=2)["error"])
+                self.assertEqual(tree(self.base), before)
+        home.write_text(clean)
+        self.leave()
+        self.assertEqual(home.read_text(), "Original notes.\n")
+
+    def test_bridge_handoff_as_target(self):
+        (self.root / "HANDOFF.md").write_text("Existing notes.\n")
+        self.draft.write_text("See [status](HANDOFF.md).\n")
+        before = tree(self.root)
+        self.apply("--adopt", "HANDOFF.md", "--move", "draft.md", "docs/draft.md",
+                   "--consumers-reviewed")
+        self.assertIn("[status](../HANDOFF.md)", (self.root / "docs/draft.md").read_text())
+        self.leave()
+        self.assertEqual(tree(self.root), before)
+        # A generated handoff that will disappear cannot serve as a target.
+        self.side = self.base / "Temporary handoff"
+        (self.root / "HANDOFF.md").unlink()
+        self.draft.write_text("Initial.\n")
+        self.apply("--move", "draft.md", "docs/draft.md", "--consumers-reviewed")
+        (self.root / "docs/draft.md").write_text("See [status](../STELLINE-HANDOFF.md).\n")
+        before = tree(self.base)
+        self.bridge("rollback", code=2)
+        self.assertEqual(tree(self.base), before)
+
+    def test_bridge_handwritten_evidence(self):
+        self.apply("--move", "draft.md", "docs/draft.md", "--consumers-reviewed")
+        home = self.root / "STELLINE-HANDOFF.md"
+        installed = home.read_text()
+        for progress in (False, True):
+            if progress:
+                home.write_text(installed)
+                self.pause("docs/draft.md")
+                installed = home.read_text()
+            home.write_text(installed + "\n- Evidence: `docs/draft.md`\n")
+            before = tree(self.base)
+            self.assertIn("Checkpoint prose", self.bridge("rollback", code=2)["error"])
+            self.assertEqual(tree(self.base), before)
+        home.write_text(installed + "\nManual note.\n- Evidence: `draft.md`\n")
+        self.leave()
+        self.assertIn("Manual note.\n- Evidence: `draft.md`", home.read_text())
+        self.assertNotIn("docs/draft.md", home.read_text())
+        self.assertTrue(self.draft.is_file())
+
+    def test_bridge_transient_handoff_links(self):
+        self.apply()
+        earlier = self.bridge("rollback")
+        later = self.root / "later.md"
+        for target in ("STELLINE-HANDOFF.md", "./STELLINE-HANDOFF.md#progress",
+                       "stelline-handoff.md", "STELLINE%2DHANDOFF.md"):
+            later.write_text(f"[status]({target})\n")
+            before = tree(self.base)
+            self.assertIn("later.md", self.bridge("rollback", code=2)["error"])
+            self.bridge("rollback", "--approve", earlier["approval"], code=2)
+            self.assertEqual(tree(self.base), before)
+        later.unlink()
+        (self.root / "notes").mkdir()
+        nested = self.root / "notes/status.md"
+        nested.write_text("[status](../STELLINE-HANDOFF.md)\n")
+        self.assertIn("notes/status.md", self.bridge("rollback", code=2)["error"])
+        nested.write_text("[other](STELLINE-HANDOFF.md) and [web](https://example.org/STELLINE-HANDOFF.md)\n")
+        self.leave()
+        self.assertTrue(nested.exists())
+        self.assertFalse((self.root / "STELLINE-HANDOFF.md").exists())
+
+    def test_bridge_transient_handoff_rehearsal(self):
+        later = self.root / "status.md"
+        later.write_text("[status](STELLINE-HANDOFF.md)\n")
+        before = tree(self.root)
+        self.assertIn("status.md", self.plan(code=2)["error"])
+        self.assertEqual(tree(self.root), before)
+        self.assertFalse(self.side.exists())
+        later.unlink()
+        self.apply("--move", "draft.md", "docs/current.md", "--consumers-reviewed")
+        later.write_text("[status](STELLINE-HANDOFF.md)\n")
+        before = tree(self.base)
+        self.bridge("rollback", code=2)
+        self.assertEqual(tree(self.base), before)
+        # A later checkpoint leaves a readable handoff at the same path.
+        self.pause("docs/current.md")
+        self.leave()
+        self.assertTrue((self.root / "STELLINE-HANDOFF.md").is_file())
+        self.assertIn("(STELLINE-HANDOFF.md)", later.read_text())
+
+    def test_bridge_inherited_setgid(self):
+        # Linux can propagate setgid onto every newly created subdirectory.
+        self.root.chmod(0o2775)
+        before = tree(self.root)
+        self.apply("--move", "draft.md", "docs/sub/draft.md", "--consumers-reviewed")
+        # Exercise the inherited bit on systems that don't set it automatically.
+        if self.root.stat().st_mode & 0o2000:
+            for name in ("docs", "docs/sub"):
+                folder = self.root / name
+                folder.chmod((folder.stat().st_mode & 0o777) | 0o2000)
+        self.leave()
+        self.assertEqual(tree(self.root), before)
+        self.assertTrue(self.bridge("check")["ok"])
+
+    def test_bridge_drift(self):
+        plan = self.plan()
+        (self.root / "extra.txt").write_text("New untracked work.")
+        before = tree(self.root)
+        self.bridge("check", code=1)
+        self.bridge("apply", "--approve", plan["approval"], code=2)
+        self.assertEqual(before, tree(self.root))
+        (self.root / "extra.txt").unlink()
+        (self.side / "trial/AGENTS.md").write_text("Altered trial")
+        self.bridge("apply", "--approve", plan["approval"], code=2)
+        self.assertFalse((self.root / "AGENTS.md").exists())
+
+    def test_bridge_undo_conflict(self):
+        self.apply("--move", "draft.md", "new.md", "--consumers-reviewed")
+        undo = self.bridge("rollback")
+        self.draft.write_text("I now own this path")
+        before = tree(self.root)
+        self.bridge("rollback", "--approve", undo["approval"], code=2)
+        self.assertEqual(before, tree(self.root))
+        self.draft.unlink()
+        (self.root / "new.md").write_text("Recent work")
+        self.bridge("rollback", "--approve", undo["approval"], code=2)
+        self.assertTrue((self.root / "new.md").exists())
+        self.leave()
+        self.assertEqual(self.draft.read_text(), "Recent work")
+
+    def test_bridge_unsafe(self):
+        self.call("bridge", "plan", self.root / "bad", code=2)
+        self.plan("--move", "draft.md", "new.md", code=2)
+        for target in ("../other.md", ".git/foo.md", "DRAFT.md", "AGENTS.md",
+                       "hidden/.env.md", "elsewhere.sh"):
+            self.plan("--move", "draft.md", target, "--consumers-reviewed", code=2)
+        (self.root / "job.py").write_text("read('draft.md')")
+        self.plan("--move", "draft.md", "new.md", "--consumers-reviewed", code=2)
+        (self.root / "job.py").unlink()
+        (self.root / "link").symlink_to(self.draft)
+        self.plan(code=2)
+        (self.root / "link").unlink()
+        (self.root / "AGENTS.md").write_text("Protected")
+        (self.root / "AGENTS.md").chmod(0o444)
+        before = tree(self.root)
+        self.plan(code=2)
+        self.assertEqual(before, tree(self.root))
+        self.assertFalse(self.side.exists())
+
+    def test_bridge_unreviewed_files(self):
+        plan = self.plan()
+        (self.side / "trial/CLAUDE.md").write_text("Use a competing handoff")
+        before = tree(self.root)
+        self.bridge("apply", "--approve", plan["approval"], code=2)
+        self.assertEqual(before, tree(self.root))
+
+    def test_bridge_new_owner(self):
+        self.apply()
+        (self.root / "HANDOFF.md").write_text("New competing owner")
+        self.bridge("check", code=1)
+        self.bridge("rollback", code=2)
+
+    def test_bridge_recovery_edit(self):
+        plan = self.plan()
+        self.interrupt("apply", plan["approval"])
+        note = self.root / "STELLINE-HANDOFF.md"
+        note.write_text("Human edit after fault.")
+        before = tree(self.root)
+        self.bridge("recover", code=2)
+        self.assertEqual(before, tree(self.root))
+
+    def test_bridge_interrupted_exit(self):
+        self.apply("--move", "draft.md", "proof/current.md", "--consumers-reviewed")
+        (self.root / "proof/current.md").write_text("Updated after adoption")
+        before = tree(self.root)
+        undo = self.bridge("rollback")
+        self.interrupt("rollback", undo["approval"])
+        proposed = self.bridge("recover")
+        self.bridge("recover", "--approve", proposed["approval"])
+        self.assertEqual(tree(self.root), before)
+        self.leave()
+        self.assertEqual(self.draft.read_text(), "Updated after adoption")
+
+    def test_shadow_approval_race(self):
+        self.retain()
+        selected = self.compact("preview")
+        self.note.write_text(self.note.read_text().replace("one decimal.", "three decimals."))
+        self.compact("save", "--expect", selected["revision"], code=2)
+        self.assertFalse(self.shadow.exists())
+        self.save()
+        self.shadow.write_text(self.shadow.read_text() + "A personal note.")
+        self.compact("verify", code=2)
+        self.assertTrue(self.shadow.read_text().endswith("A personal note."))
+
+    def interrupt(self, verb, approval):
+        # Interrupt exactly after the first project write, leaving the real journal.
+        child = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv.pop(1))
+import bridge
+original = bridge.stelline.replace
+def write(path, old, new):
+    original(path, old, new)
+    if path.parent == Path(sys.argv[2]):
+        os._exit(73)
+bridge.stelline.replace = write
+bridge.cli()
+"""
+        run = subprocess.run([sys.executable, "-IB", "-c", child, str(SCRIPTS), verb,
+                              str(self.root), str(self.side), "--approve", approval],
+                             capture_output=True, timeout=10)
+        self.assertEqual(run.returncode, 73, run.stderr)
+
+    def test_bridge_interruption(self):
+        plan = self.plan()
+        before = tree(self.root)
+        self.interrupt("apply", plan["approval"])
+        self.assertNotEqual(tree(self.root), before)
+        status = self.bridge("check", code=1)
+        self.assertEqual(status["phase"], "applying")
+        self.assertNotIn("reversal", status)
+        recovery = self.bridge("recover")
+        self.bridge("recover", "--approve", recovery["approval"])
+        self.assertEqual(tree(self.root), before)
+        self.bridge("apply", "--approve", plan["approval"])
+        self.leave()
+        self.assertEqual(tree(self.root), before)
+
+
+    def test_compact_after_bridge(self):
+        self.apply("--move", "draft.md", "docs/terms.md", "--consumers-reviewed")
+        (self.root / "docs/terms.md").write_text("New price")
+        self.pause("docs/terms.md")
+        note = self.root / "STELLINE-HANDOFF.md"
+        note.write_text(note.read_text() + "\n<!-- icm-retain -->\n"
+                        "- Decision [permission]: No release without permission.\n"
+                        "<!-- /icm-retain -->\n")
+        self.assertIn("No release", self.save()["summary"])
+        self.leave()
+        self.assertEqual(self.draft.read_text(), "New price")
+        result = note.read_text()
+        self.assertIn("- Evidence: `draft.md`", result)
+        self.assertNotIn("icm-checkpoint", result)
+        self.assertNotIn("docs/terms.md", result)
+        self.assertIn("No release", result)
+
+    def test_bridge_concurrent(self):
+        other = self.base / "Other trial"
+        first = self.plan()
+        original = self.side
+        self.side = other
+        second = self.plan("--next", "Different action")
+        self.side = original
+        self.bridge("apply", "--approve", first["approval"])
+        before = tree(self.root)
+        self.side = other
+        self.bridge("apply", "--approve", second["approval"], code=2)
+        self.assertEqual(tree(self.root), before)
+        self.side = original
+        self.leave()
+
+    def test_bridge_owner_and_manifest(self):
+        entry = self.root / "CLAUDE.md"
+        entry.write_text("At pause, write to another home.")
+        self.plan(code=2)
+        entry.unlink()
+        plan = self.plan()
+        manifest = self.side / "bridge.json"
+        body = json.loads(manifest.read_text())
+        body["plan"]["names"].append("../escape")
+        manifest.write_text(json.dumps(body))
+        before = tree(self.root)
+        self.bridge("apply", "--approve", plan["approval"], code=2)
+        self.assertEqual(tree(self.root), before)
+
+    def test_bridge_edited_owner(self):
+        self.apply()
+        note = self.root / "STELLINE-HANDOFF.md"
+        note.write_text(note.read_text().replace("<!-- /icm-checkpoint -->", "Later edits\n<!-- /icm-checkpoint -->"))
+        before = tree(self.root)
+        self.bridge("rollback", code=2)
+        self.assertEqual(tree(self.root), before)
+
+    def test_bridge_undetected_consumer(self):
+        self.apply("--move", "draft.md", "docs/report.md", "--consumers-reviewed")
+        (self.root / "later.md").write_text("See [report](docs/report.md)")
+        before = tree(self.root)
+        self.bridge("rollback", code=2)
+        self.assertEqual(tree(self.root), before)
+
+    def test_shadow_markdown(self):
+        self.retain()
+        preview = self.compact("preview")
+        cmd = [sys.executable, "-IB", str(SCRIPTS / "compact.py"), "preview", str(self.root),
+               str(self.shadow), "--markdown"]
+        rendered = subprocess.run(cmd, capture_output=True, timeout=10)
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        self.assertEqual(rendered.stdout, preview["summary"].encode())
+        self.assertFalse(self.shadow.exists())
+
+    def test_shadow_unknown(self):
+        self.core("init")
+        self.compact("preview", code=1)
+        self.pause()
+        p = self.compact("preview")
+        self.assertTrue(p["review"])
+        (self.root / ".icm-draft-pending").write_text("Interrupted")
+        self.compact("preview", code=1)
+
+    def test_shadow_stage(self):
+        shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
+        self.core("init")
+        for stage in ("01_label", "02_print"):
+            rev = self.core("check", stage, code=1)["revision"]
+            self.core("check", stage, "--expect", rev, "--record", "pass", "--by", "Test")
+        self.pause("02_print/output/sheet.md")
+        self.save()
+        (self.root / "claims/count.md").write_text("Updated source")
+        dirty = self.compact("verify", code=1)
+        self.assertIn("unchecked: 02_print/output/sheet.md", dirty["risks"])
+
+    def test_bridge_opt_in_status(self):
+        status = b" M draft.md\0?? local.py\0R  new.md\0old.md\0"
+        cmd = [sys.executable, "-IB", str(SCRIPTS / "bridge.py"), "inspect", str(self.root),
+               "--status-stdin"]
+        result = subprocess.run(cmd, input=status, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)["reported_git"]
+        self.assertEqual(data["working"], ["draft.md"])
+        self.assertEqual(data["untracked"], ["local.py"])
+        self.assertEqual(data["staged"], ["new.md"])
+        self.assertEqual(data["renamed_from"], ["old.md"])
+        result = subprocess.run(cmd, input=b"?? ../escape\0", capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

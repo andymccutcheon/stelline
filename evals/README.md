@@ -1,4 +1,4 @@
-# What the prototype tests
+# What Stelline tests
 
 From the kit root on macOS or Linux, run:
 
@@ -6,11 +6,17 @@ From the kit root on macOS or Linux, run:
 python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json
 ```
 
-The suite calls the actual programs on temporary copies. It needs no account, package, Git history or network. An invalid fixture directory, a missing required test or a skipped case must produce a nonzero exit. This tests the protocol, not whether a curator made a good decision.
+The suite calls the actual programs on temporary copies. It checks that new projects use `STELLINE-HANDOFF.md` and that earlier ICM v2 projects keep their own handoff. It needs no account, package, Git history or network. An invalid fixture directory, a missing required test or a skipped case must produce a nonzero exit. This tests the protocol, not whether a curator made a good decision.
+
+## Test the optional companions
+
+Run `python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json --companions` for the combined suite. The extra checks live in [companions.py](companions.py). They need a local Git executable for a disposable index and POSIX locks for writes. No network or account is needed.
+
+The checks include the `./stelline` launcher, ten successive shadow updates and relocation, a changed upstream claim, an approval race, competing owners, a real unstaged edit, path rewrites, later edits, a process killed during adoption, and recovery. Additional regressions cover the full reverse reference scan, links to unselected files, parent permissions before a write, simultaneous Core and Compaction saves, new binary files during rollback, spaced handoff names, planned access modes and `check` after rollback. Rollback checks also cover handwritten evidence, incoming links to temporary handoffs and inherited directory permissions. The [practice run](companions.md) lets you inspect the actual before and after files. These are controlled checks. The earlier reader results below apply to Core only.
 
 ## Try it without the helper
 
-1. Give one person the blank [route](../assets/templates/continuity-entry.md) and [checkpoint](../assets/templates/continuity-handoff.md). Save them as `AGENTS.md` and `ICM-HANDOFF.md` in a new directory.
+1. Give one person the blank [route](../assets/templates/continuity-entry.md) and [checkpoint](../assets/templates/continuity-handoff.md). Save them as `AGENTS.md` and `STELLINE-HANDOFF.md` in a new directory.
 2. Write a short checkpoint for a real task, including the last verified result or its absence, any approval still needed, a relative evidence path and the next action. Copy the folder to a different location, leaving chat and `.git` behind.
 3. Give a different reader **only** that copy and “Read AGENTS.md and continue.” Can they recover the task, result, blocker and safe next step from the entry and two more reads? If not, fix the route or checkpoint. Do not prompt with the answers.
 4. Change the source without changing the draft. A reader should revisit the dependent draft, not treat the old result as approval. On a new project, start from a blank checkpoint instead of that working copy.
