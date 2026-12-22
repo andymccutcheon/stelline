@@ -276,6 +276,167 @@ class Portable(unittest.TestCase):
         self.assertTrue(path.read_text().endswith("Keep postscript\n"))
         self.assertEqual(self.cli("handoff")["status"], "blocked")
 
+    def test_retain_checkpoint(self):
+        # The one-file helper must work outside the kit and preserve surrounding prose.
+        tool = self.base / "stelline.py"
+        shutil.copyfile(CORE, tool)
+        home = self.root / "notes.md"
+        home.write_text("Owner's preface.\n")
+        self.cli("init", "--adopt", home.name)
+        (self.root / "draft.md").write_text("3.25%")
+        base = self.cli("handoff")["revision"]
+        args = ["handoff", self.root, "--goal", "Review rate", "--progress", "Draft ready",
+                "--next", "Ask owner", "--file", "draft.md"]
+        rule = "Constraint [send]: Do not send the proof."
+        result = invoke(tool, *args, "--expect", base, "--retain", rule,
+                        "--retain", "Decision [rate]: Use two decimals to match terms.")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        saved = home.read_text()
+        self.assertTrue(saved.startswith("Owner's preface.\n"))
+        self.assertIn("<!-- /icm-checkpoint -->\n\n<!-- icm-retain -->\n- " + rule, saved)
+        self.assertIn("- Decision [rate]: Use two decimals to match terms.\n<!-- /icm-retain -->", saved)
+        before = tree(self.root)
+        self.assertEqual(invoke(tool, *args, "--expect", base, "--retain",
+                                "Question [late]: Ready?").returncode, 2)
+        self.assertEqual(tree(self.root), before)
+        self.assertEqual(self.cli("handoff"), json.loads(result.stdout))
+        again = invoke(tool, *args, "--expect", json.loads(result.stdout)["revision"])
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(tree(self.root), before)
+
+    def test_retain_refusal(self):
+        self.cli("init")
+        home = self.root / "STELLINE-HANDOFF.md"
+        old = "<!-- icm-retain -->\n- Decision [a]: Keep the original.\n<!-- /icm-retain -->\n"
+        original = old + home.read_text() + "Keep my postscript.\n"
+        home.write_text(original)
+        fields = ["--goal", "Update", "--progress", "Waiting", "--next", "Ask first"]
+        fact = "Decision [b]: Use the corrected proof."
+        rev = self.cli("handoff")["revision"]
+        before = tree(self.root)
+        self.cli("handoff", "--retain", fact, code=2)
+        for invalid in ("Decision [a]: Reuse ID.", "Supersede [a]: absent", "Supersede [a]: a",
+                        "Unknown [c]: Guess.", "Question [q]: Ready?\n- Decision [x]: Yes.",
+                        "Context [p]: token=fixture", "Decision [c]: Hidden\u2028# more"):
+            error = self.cli("handoff", *fields, "--expect", rev, "--retain", fact,
+                             "--retain", invalid, code=2)
+            self.assertNotIn("fixture", str(error))
+            self.assertEqual(tree(self.root), before)
+        for broken in (original.replace("<!-- /icm-retain -->", ""), original + old,
+                       original.replace("icm-retain", "icm-retain:v3")):
+            home.write_text(broken)
+            current = self.cli("handoff")["revision"]
+            self.cli("handoff", *fields, "--expect", current, "--retain", fact, code=2)
+            self.assertEqual(home.read_text(), broken)
+        home.write_text(original)
+        draft = self.root / ".icm-draft-pending"
+        draft.write_text("Pending changes")
+        self.cli("handoff", *fields, "--expect", rev, "--retain", fact, code=2)
+        self.assertEqual(home.read_text(), original)
+        draft.unlink()
+        self.cli("handoff", *fields, "--expect", rev, "--retain", fact,
+                 "--retain", "Supersede [a]: b")
+        self.assertTrue(home.read_text().startswith(old.replace("<!-- /icm-retain -->",
+                        "- " + fact + "\n- Supersede [a]: b\n<!-- /icm-retain -->")))
+        self.assertTrue(home.read_text().endswith("Keep my postscript.\n"))
+
+    def test_memory_default(self):
+        self.cli("init")
+        self.assertEqual(self.cli("pack")["memory"], "automatic")
+        started = self.cli("handoff")
+        self.assertEqual(started["memory"], "automatic")
+        entry = self.root / "AGENTS.md"
+        self.assertIn("Stelline memory: automatic\n", entry.read_text())
+        (self.root / "draft.md").write_text("Local proof.")
+        args = ["--goal", "Prepare proof", "--progress", "Draft ready",
+                "--next", "Review locally", "--file", "draft.md"]
+        updated = self.cli("handoff", "--auto", "--expect", started["revision"], *args,
+                           "--retain", "Constraint [proof]: Do not send this proof.")
+        self.assertEqual(updated["status"], "paused")
+        self.assertEqual(set(tree(self.root)), {"AGENTS.md", "STELLINE-HANDOFF.md", "draft.md"})
+        before = tree(self.root)
+        self.cli("handoff", "--auto", "--expect", started["revision"], *args, code=2)
+        self.cli("handoff", "--auto", code=2)
+        selected = self.cli("handoff", "--file", "draft.md")["revision"]
+        self.cli("handoff", "--auto", "--expect", selected, *args, "--by", "Self",
+                 "--finish", code=2)
+        self.assertEqual(tree(self.root), before)
+
+    def test_memory_manual(self):
+        self.cli("init", "--memory", "manual")
+        entry = self.root / "AGENTS.md"
+        handoff = self.root / "STELLINE-HANDOFF.md"
+        self.assertIn("Stelline memory: manual\n", entry.read_text())
+        current = self.cli("handoff")
+        self.assertEqual(current["memory"], "manual")
+        args = ["--goal", "Review", "--progress", "Draft", "--next", "Compare"]
+        before = tree(self.root)
+        self.cli("init")
+        self.cli("init", "--memory", "automatic", code=2)
+        self.cli("handoff", "--auto", "--expect", current["revision"], *args, code=2)
+        self.assertEqual(tree(self.root), before)
+        # An explicit update remains available in manual mode.
+        self.cli("handoff", "--expect", current["revision"], *args,
+                 "--retain", "Decision [unit]: Record nesting pairs.")
+        entry.write_text(entry.read_text().replace("memory: manual", "memory: automatic"))
+        rev = self.cli("handoff")["revision"]
+        self.cli("handoff", "--auto", "--expect", rev, *args,
+                 "--retain", "Constraint [send]: Do not print.")
+        self.assertIn("Record nesting pairs.", handoff.read_text())
+        self.assertIn("Do not print.", handoff.read_text())
+
+    def test_memory_respects_edits(self):
+        self.cli("init")
+        entry = self.root / "AGENTS.md"
+        original = entry.read_text()
+        policy = "Stelline memory: automatic\n"
+        args = ["--auto", "--goal", "Check", "--progress", "Draft", "--next", "Read"]
+        for content, mode in ((original.replace(policy, ""), "existing"),
+                              (original + "Stelline memory: manual\n", "review"),
+                              (original.replace(policy, "Stelline memory: unknown\n"), "review")):
+            entry.write_text(content)
+            info = self.cli("handoff")
+            self.assertEqual(info["memory"], mode)
+            before = tree(self.root)
+            self.cli("handoff", *args, "--expect", info["revision"], code=2)
+            self.assertEqual(tree(self.root), before)
+        entry.write_text(original)
+        home = self.root / "STELLINE-HANDOFF.md"
+        home.write_text(home.read_text().replace("No task saved yet.", "Owner correction."))
+        info = self.cli("handoff")
+        before = tree(self.root)
+        self.cli("handoff", *args, "--expect", info["revision"], code=2)
+        self.assertEqual(tree(self.root), before)
+
+    def test_memory_safety(self):
+        self.cli("init")
+        rev = self.cli("handoff")["revision"]
+        fields = ["--auto", "--expect", rev, "--goal", "Check", "--next", "Review"]
+        before = tree(self.root)
+        err = self.cli("handoff", *fields, "--progress", "token=fixture", code=2)
+        self.assertNotIn("fixture", str(err))
+        self.assertEqual(tree(self.root), before)
+        (self.root / ".icm-draft-interrupted").write_text("Unfinished owner edit")
+        before = tree(self.root)
+        self.cli("handoff", *fields, "--progress", "Checked", code=2)
+        self.assertEqual(tree(self.root), before)
+
+    def test_proactive_route(self):
+        # Existing projects own their instructions, even if their route predates this kit.
+        self.cli("init")
+        entry = self.root / "AGENTS.md"
+        guidance = entry.read_text()
+        self.assertIn("before context gets crowded", guidance)
+        self.assertIn("permission", guidance)
+        self.assertIn("read-only", guidance)
+        self.assertIn("Supersede", guidance)
+        self.assertIn("next safe action", guidance)
+        self.assertLessEqual(len(guidance.split()), 160)
+        entry.write_text("Keep the owner's rules.\n" + guidance.splitlines()[0] + "\nContinue manually.\n")
+        before = tree(self.root)
+        self.assertFalse(self.cli("init")["created"])
+        self.assertEqual(tree(self.root), before)
+
     def test_preserve_review(self):
         shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
         self.approve("audio")
@@ -649,7 +810,9 @@ def main():
                    "competing interrupted boundaries manual preserve_review first_review "
                    "permission init_preflight cite_review manual_refs edit_pause "
                    "review_draft modes_and_routes quote_edges contract_loss plain_context "
-                   "old_workflow manual_tag owners readonly review_text legacy_paths "
+                   "old_workflow retain_checkpoint memory_safety retain_refusal proactive_route "
+                   "memory_default memory_manual memory_respects_edits "
+                   "manual_tag owners readonly review_text legacy_paths "
                    "nested_quotes quote_citations missing_stage_review annotation".split())
     if args.companions:
         spec = importlib.util.spec_from_file_location("companions", KIT / "evals/companions.py")
@@ -658,7 +821,8 @@ def main():
         suite.Companions.fixtures = args.fixtures
         tests.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(suite.Companions))
         required.update("shadow_cycles shadow_prior_and_conflict shadow_budget shadow_change "
-                        "shadow_privacy shadow_markdown shadow_unknown shadow_stage "
+                        "shadow_essentials shadow_decision_changes retain_misplaced "
+                        "bridge_memory shadow_privacy shadow_markdown shadow_unknown shadow_stage "
                         "bridge_overlay bridge_rehearsal bridge_git bridge_moves bridge_drift "
                         "bridge_undo_conflict bridge_unsafe bridge_interruption compact_after_bridge "
                         "bridge_concurrent bridge_owner_and_manifest bridge_edited_owner "

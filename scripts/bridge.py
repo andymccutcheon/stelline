@@ -151,8 +151,8 @@ def overlay(root, side, inv, refs, fields):
             "source": inv["revision"], "authority": "Read-only; no new project writer"}
 
 
-def exercise(trial, home, refs, fields):
-    stelline.initialize(trial, home if (trial / home).exists() else None)
+def exercise(trial, home, refs, fields, memory):
+    stelline.initialize(trial, home if (trial / home).exists() else None, memory=memory)
     revision = stelline.checkpoint(trial)[-1]["revision"]
     args = argparse.Namespace(**fields, file=refs, expect=revision, by=None, resolved=None, finish=False)
     observed = stelline.handoff(trial, args)
@@ -203,7 +203,7 @@ def plan(root, side, args, inv, refs, fields, project_mask):
         trial = stage / "trial"
         export(trial, {**before, **edits})
         with creation_mask(project_mask):
-            tested = exercise(trial, home, selected, fields)
+            tested = exercise(trial, home, selected, fields, args.memory)
         after = capture(trial, names)
         check_access(root, before, after, new_dirs)
         # Rehearse the exact live write and reversal against a second projection.
@@ -237,6 +237,7 @@ def plan(root, side, args, inv, refs, fields, project_mask):
 def plan_text(result):
     lines = ["# Bridge rehearsal", "", "Original owners: " + (", ".join(result["before_owners"]) or "unknown"),
              "Trial handoff: " + result["home"], "Trial status: " + result["after"]["status"],
+             "Project memory: " + result["after"]["memory"],
              result["scope"], result["rollback"], "", "## Before approval",
              "Read the trial as a fresh assistant. Compare it to the existing workflow.",
              "Stop other writers, confirm owners and consumers, and independently check the project.",
@@ -491,6 +492,8 @@ def cli():
             p.add_argument("--file", action="append", default=[])
         if verb == "plan":
             p.add_argument("--adopt", help="Explicitly confirmed existing handoff")
+            p.add_argument("--memory", choices=("automatic", "manual"),
+                           help="Memory after approved adoption (default: automatic)")
             p.add_argument("--move", nargs=2, metavar=("OLD", "NEW"), action="append", default=[])
             p.add_argument("--consumers-reviewed", action="store_true")
         if verb in ("apply", "rollback", "recover"):

@@ -9,47 +9,10 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stelline
+from stelline import ITEM, RETAIN_MARKER, facts, retention_block
 from companion import main, outside, project, relative, require, safe_text
 
-# The optional block belongs outside Core's replaceable checkpoint. Nothing
-# else in the surrounding note or a transcript is harvested automatically.
-BEGIN, END = "<!-- icm-retain -->", "<!-- /icm-retain -->"
-ITEM = re.compile(r"- (Decision|Constraint|Failure|Question|Context|Supersede) "
-                  r"\[([a-zA-Z0-9_.-]{1,64})\]: (.+)")
 SEAL = "\n<!-- icm-shadow:v1 "
-
-
-def facts(source, explicit):
-    if not explicit and BEGIN not in source and END not in source:
-        return {}, {}
-    if not explicit:
-        require(source.count(BEGIN) == source.count(END) == 1 and source.index(BEGIN) < source.index(END),
-                "Damaged retention block")
-        source = source.split(BEGIN)[1].split(END)[0]
-    records, retired = {}, {}
-    for line in source.splitlines():
-        if not line.strip() or line.startswith("# "):
-            continue
-        m = ITEM.fullmatch(line)
-        require(m, "Use typed retention bullets; unclassified text needs review")
-        kind, key, value = m.groups()
-        require(stelline.plain(safe_text(value)) == value, "Use exact single-line wording")
-        if kind == "Supersede":
-            require(key not in retired and key != value, "Conflicting supersession")
-            retired[key] = value
-        else:
-            require(key not in records, "Duplicate fact ID; resolve the conflict")
-            records[key] = (kind, line)
-    require(len(records) <= 500, "Narrow the session notes")
-    for key, new in retired.items():
-        require(key in records and new in records and records[key][0] == records[new][0],
-                "Supersession needs both the original and a replacement of the same kind")
-        visited = set()
-        while key in retired:
-            require(key not in visited, "Supersession cycle")
-            visited.add(key)
-            key = retired[key]
-    return records, retired
 
 
 def sealed_body(old):
@@ -91,13 +54,13 @@ def render(root, args, previous):
         fields[key] = stelline.plain(safe_text(value))
     require({"Goal", "Progress", "Next", "Blocker", "State"} <= fields.keys(),
             "Incomplete checkpoint; review the original")
-    require(BEGIN not in body and END not in body, "Put retained notes outside the checkpoint")
-    records, retired = facts(prefix + "\n" + suffix, False)
+    require(not RETAIN_MARKER.search(body), "Put retained notes outside the checkpoint")
+    records, retired = facts(retention_block(prefix, suffix))
     refs = list(state["files"])
     if args.notes:
         require(not records and args.notes not in refs[:2], "Choose one retention source")
         notes = stelline.read(relative(root, args.notes)).decode("utf-8")
-        records, retired = facts(notes, True)
+        records, retired = facts(notes)
         if args.notes not in refs:
             refs.append(args.notes)
     for name in refs:
@@ -157,6 +120,9 @@ def render(root, args, previous):
         risks.append("Required material exceeds the UTF-8 byte budget; expand it or narrow scope")
     for key in records:
         if key in optional - pinned - omit:
+            if args.essentials:
+                excluded[key] = "essentials"
+                continue
             cost = len((records[key][1] + "\n").encode())
             if not kept and not retired:
                 cost += len("\n## Retained session facts\n".encode())
@@ -171,7 +137,8 @@ def render(root, args, previous):
             "coverage": "Explicit checkpoint and typed facts only. Unrecorded chat is unknown.",
             "review": (["No typed facts supplied; check the session for decisions and constraints."]
                        if not records else []),
-            "revision": stelline.token(summary, previous, args.budget, sorted(pinned), sorted(omit))}
+            "revision": stelline.token(summary, previous, args.budget, sorted(pinned), sorted(omit),
+                                       args.essentials)}
 
 
 def cli():
@@ -181,6 +148,8 @@ def cli():
     parser.add_argument("output", nargs="?", help="External Markdown shadow, also checked for prior facts")
     parser.add_argument("--notes", help="Project-relative file of curated retention bullets")
     parser.add_argument("--budget", type=int, default=6000, help="Maximum UTF-8 bytes, default 6000")
+    parser.add_argument("--essentials", action="store_true",
+                        help="Keep required material and pinned Context only")
     parser.add_argument("--pin", action="append", default=[], metavar="ID")
     parser.add_argument("--omit", action="append", default=[], metavar="ID")
     parser.add_argument("--expect", help="Exact preview revision required by save")

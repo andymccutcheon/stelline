@@ -18,6 +18,7 @@ Stelline uses **Interpretable Context Methodology (ICM)**. You leave enough info
 |---|---|
 | Pick up a task in a new chat | [Use Stelline Core](#use-stelline-core) |
 | Try Stelline on a project already in progress | [Start with Bridge](#start-with-bridge) |
+| Keep decisions current between pauses | [Maintain the handoff during work](#keep-memory-current-as-you-work) |
 | See what a shorter summary would keep | [Preview compaction](#preview-compaction) |
 | Repeat a process or organize a collection | [Build a repeatable workflow](#build-a-repeatable-workflow) |
 
@@ -38,7 +39,7 @@ You should see two files:
 | File | When you use it |
 |---|---|
 | `AGENTS.md` | Open this first. It tells the reader where to find the current work. |
-| `STELLINE-HANDOFF.md` | Update this when you pause or finish. The **checkpoint** is the section that describes where you stopped. |
+| `STELLINE-HANDOFF.md` | Update this at meaningful changes, pauses and completion. The **checkpoint** is the section that describes where you stopped. |
 
 Already have a handoff such as `ICM-HANDOFF.md`? Follow the existing instructions in `AGENTS.md` and [keep the same handoff](references/continuity.md#existing-workspaces).
 
@@ -55,9 +56,9 @@ Add these two plain text files to `Tern exhibit`. The mistake in the draft is in
 
 Ask:
 
-> Compare `label.md` with `count.md`. Leave the draft as it is for now. The curator must review the correction. Do not send anything to print. Pause here. Save both restrictions in the handoff and list both files as evidence.
+> Compare `label.md` with `count.md`. Leave the draft as it is for now. The curator must review the correction. Do not send anything to print.
 
-Open `STELLINE-HANDOFF.md`. The important part should read something like this:
+At this point the assistant should update `STELLINE-HANDOFF.md` on its own. Open it to see what the next chat can recover. The checkpoint should read something like this:
 
 ```text
 - Goal: Prepare an accurate exhibit label for curator review.
@@ -83,7 +84,7 @@ The reader should find the mismatch, name both files and explain what is waiting
 
 Then ask:
 
-> Correct the unit in `label.md` and compare the whole line with `count.md`. Pause here. Keep the curator review open and the printing restriction in place.
+> Correct the unit in `label.md` and compare the whole line with `count.md`. Keep the curator review open and the printing restriction in place.
 
 The next action should now be to obtain the review. Repeat **Continue** and **Pause here** as often as needed.
 
@@ -103,15 +104,32 @@ For real work, wait for the actual reviewer's decision. Once you have it, ask:
 
 To **move this project**, take the whole folder, including evidence. To **start a different exhibit**, reuse the blank templates and shared rules. Leave the first exhibit's drafts, decisions and approvals behind.
 
+## Keep memory current as you work
+
+**When you set up Stelline, project memory starts in automatic mode.** Just work normally. Your assistant chooses what a future reader will need and updates the same handoff at natural breaks. You don't have to tag facts, approve each routine update or say “pause.”
+
+For example, say the curator changes the unit to “nesting pairs” and allows **one internal proof for this review only**. The assistant should record why the unit changed and the exact limit on that permission. After the proof is made, it should mark the permission used. Tomorrow's reader should know to ask for review and leave printing on hold.
+
+**You can still curate the record.** These requests are optional:
+
+- “Remember that the count is provisional.” Keep the qualification with the decision.
+- “Correction: the curator reviews this, not the printer.” Preserve the correction and mark the old decision as replaced.
+- “Leave the venue out of memory.” Exclude it from new updates and summaries. Removing it from existing files or history is a separate task.
+- “Show me what you're keeping. Preview only.” Inspect the record without changing any files.
+
+For a single task, say **“Don't update project memory this time.”** For a project that should save only on request, say **“Set up Stelline with manual memory.”** Either mode lets you review the handoff and make corrections. [How to check or change the setting](references/continuity.md#memory-setting).
+
+Automatic updates depend on your assistant reading the instructions and having write access. They cover the project's handoff only. A separate saved summary needs its own authorization. Existing projects keep their current rules, and a host can shorten a chat without warning.
+
 ## Preview compaction
 
 Use this when a chat gets long. Imagine you're back at the first pause, before the unit is corrected.
 
 > Show me exactly what would survive compaction. Include the printing restriction word for word. Show what you left out and flag anything missing. Preview only.
 
-Stelline Compaction builds a separate Markdown summary called a **shadow**. Your live chat stays as it is. The tool reads the saved checkpoint and facts you explicitly mark for retention. It cannot discover a rule that exists only in conversation.
+Stelline Compaction builds a separate Markdown summary called a **shadow**. Your live chat stays as it is. The tool reads the checkpoint and facts your assistant or you recorded. It cannot discover a rule that exists only in conversation.
 
-**1. Check for gaps.** Compare the preview with your instructions. To keep the printing rule across future checkpoint updates, add this block at the end of the handoff, outside the checkpoint. Then preview again.
+**1. Check for gaps.** The assistant should already have kept the printing rule. Here's an example of the block it can maintain outside the checkpoint. You can inspect it or ask for a correction. You don't need to write it yourself.
 
 ```text
 <!-- icm-retain -->
@@ -121,9 +139,9 @@ Stelline Compaction builds a separate Markdown summary called a **shadow**. Your
 <!-- /icm-retain -->
 ```
 
-**2. Choose what stays.** Try asking, “Leave out `draft` and show me the new preview.” The optional `Context` line should disappear from the retained facts. Active constraints, decisions, failures and questions stay. If a decision changes, use `Supersede` to name its replacement.
+**2. Choose what stays.** Try asking, “Show me just the essentials.” The [essentials preview](references/compaction.md#choose-what-to-carry) leaves out optional history unless you specifically keep it. The optional `Context` line should disappear from the retained facts. Active constraints, decisions, failures and questions stay. If a decision changes, use `Supersede` to name its replacement.
 
-**3. Save and verify.** Ask the assistant to save the reviewed version to a private file outside the project, then verify it against the current files. Reuse that path for later previews so the tool can flag a lost decision.
+**3. Optional: save and verify.** Ask the assistant to save the reviewed version to a private file outside the project, then verify it against the current files. Reuse that path for later previews so the tool can flag a lost decision.
 
 A busy writer, a changed source, an unverified manual checkpoint or too little space for required facts can stop the save. Recheck the work or adjust the space limit before trying again. Without the helper, compare your summary with the files by hand and mark it unverified.
 

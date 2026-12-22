@@ -11,6 +11,40 @@ Use Stelline Core to set up, continue, pause or finish work in an opted-in proje
 
 **Move this project:** copy the folder with checkpoint and evidence. Missing external material stays unverified. **Start a similar project:** copy only reviewed blank templates, reusable instructions and rules. Initialize a new blank checkpoint. Don't copy any run outputs, history, private inputs or approvals. Test both paths with a reader who has no previous chat.
 
+## Memory setting
+
+Setting up a new Stelline route enables **automatic** handoff maintenance by default. Tell the owner where the handoff lives and how to pause updates. Routine updates need no separate activation, review or user-selected facts. Respect the current request, project rules, permissions and any existing owner. A preview, explicit read-only instruction or “don't remember this” takes precedence.
+
+The line directly below the route marker in `AGENTS.md` controls the default. `handoff` and `pack` report it as `memory`:
+
+- `Stelline memory: automatic` — the assistant maintains the checkpoint and durable facts in the named handoff during normal work. Use `handoff --auto` for assistant-initiated saves with the helper.
+- `Stelline memory: manual` — save only when asked. Choose this at setup with `./stelline init "$work" --memory manual` or by changing the setting in the starter template. A requested update uses the ordinary `handoff` command.
+- `existing` means an older route has no setting. Respect its original workflow. `review` means the setting is ambiguous or misplaced. Neither permits `--auto`.
+
+For one task, a user instruction can suspend automatic updates. To switch a Core project permanently, change just the setting line at the owner's request. To upgrade an older Core route, first reconcile its rules with the [starter instructions](../assets/templates/continuity-entry.md); keep its original handoff path. Repeating `init` never changes a route. For [Bridge adoption](bridge.md), choose the mode during rehearsal. Leave Bridge's installed route intact for rollback.
+
+The setting covers only memory in the named handoff. It grants no authority to write separate summaries, change other files, finish work, publish or take action based on a past permission. There is no background writer. An assistant without the helper can follow the same rules using the text editor procedure.
+
+## During work
+
+Check **“What could the next reader get wrong if the conversation ended now?”** Use the project's memory setting. If an instruction prevents an update, respect it and flag any relevant gap without repeating excluded details.
+
+| When | What to do |
+|---|---|
+| A restriction changes, an exception expires or a one-time permission is used | Check the exact wording, source, scope and end condition immediately. Mark spent or revoked permission before another action could rely on it. A prior grant cannot authorize a new session. |
+| The owner settles or changes a decision | Keep the choice and why it matters. For an explicit reversal, preserve the history and identify its replacement. If two sources disagree, hold the affected action and record the question. |
+| A failed approach would be costly to repeat | Keep the failed approach, observed reason and condition for retrying. Leave out discarded drafts and repeated output. |
+| A check changes the result, a milestone lands or a blocker opens or clears | Record what was actually checked, supporting paths, what remains open and one safe next step. |
+| Before a long detour, a change of assistant, a likely context limit or a pause | Check for missing facts while the original exchange is visible. Prepare a short [compaction preview](compaction.md#choose-what-to-carry) from current sources. Never wait for a host warning. |
+
+**At the next safe break**, combine material changes into one update in automatic mode, even if a decision is the only change. Skip unchanged work. Read the current handoff and revision, select fresh evidence, then write a short checkpoint. Choose the durable facts yourself from the visible work. Keep them in the [typed block](compaction.md#before-a-long-session-gets-crowded) with `--retain` on the same save. Keep facts owned elsewhere at their source; link to them. If the project restricts writing to the checkpoint, keep critical restrictions and blockers there.
+
+**Optional curation:** honor explicit corrections and exclusions before making your own selection. Preserve the owner's prose and saved facts. Add replacements by ID only for a clear revision; flag conflicts instead of silently overriding a user correction. Keep a user-requested detail in the next preview with `--pin` if it is optional context. Do not wait for the owner to pick items. Never include secrets, raw logs or whole conversations.
+
+Use one writer. Reconcile an edited checkpoint, pending draft or revision conflict before retrying. If a guarded save fails, report the unsaved change. Never drop `--auto` to bypass a refusal or mark a task finished as part of memory maintenance.
+
+**After a restart**, reopen the entry, handoff and named evidence. Check the active decisions against their replacements, read any unresolved questions, and recheck permissions against current instructions. Verify an existing summary with the same selection. If a source changed, hold the affected action and explain the mismatch. Resume unrelated work only within the current request.
+
 ## Existing workspaces
 
 If `AGENTS.md` already routes to a handoff with `icm-route:v2`, continue there. A workspace with `ICM-HANDOFF.md` keeps that name. Leave the `icm-` comments in place: they identify the file format used by Core, Compaction and Bridge. If a handoff exists without a route, check its owner before reconnecting it with `--adopt`. Never create a second checkpoint to change the name.
@@ -39,7 +73,22 @@ python3 -IB scripts/stelline.py handoff "$work" --expect "$revision" \
   --file claims/count.md --file 01_label/output/label.md
 ```
 
-List each relevant `--file` (nonempty, at most 32 MiB). A normal pause checks the entry and checkpoint revision, **not** the previous version of your draft, so you can edit it and then pause. The new note replaces the whole marked section. Carry the same blocker forward while unresolved.
+List each relevant `--file` (nonempty, at most 32 MiB). A normal pause checks the entry and checkpoint revision, **not** the previous version of your draft, so you can edit it and then pause. The new note replaces the whole marked section. If you find retained facts inside it, preserve them outside the checkpoint with the owner before saving. Carry the same blocker forward while unresolved.
+
+For automatic updates, include `--auto` on the save. This checks the existing setting and guards against overwriting a manual checkpoint. It does not enable memory or start a process. Repeat `--retain` for each new durable fact. For example, start from a newly initialized copy of the [practice project](../USER-GUIDE.md#2-compare-two-files-and-pause) with `count.md` and `label.md`. Read its revision before this first update:
+
+```sh
+./stelline handoff "$work"
+# Set revision to the value returned above after checking the handoff.
+./stelline handoff "$work" --auto --expect "$revision" \
+  --goal 'Check the label' --progress 'Count matches; unit differs' \
+  --blocker 'Curator review pending' --next 'Correct the unit' \
+  --file count.md --file label.md \
+  --retain 'Constraint [print]: Do not send anything to print.' \
+  --retain 'Decision [unit]: Use nesting pairs to match the survey.'
+```
+
+The helper writes both parts in a single file replacement. It adds one block outside the checkpoint if needed. Supply only **new** lines without the leading dash. To replace `unit` later, include a new `Decision` and `--retain 'Supersede [unit]: new-id'` in the same update. Duplicate IDs, malformed facts, unresolved handoff drafts or a changed checkpoint stop the combined save. Review the handoff afterwards. When another file owns the facts (`--notes`), keep using that file and omit `--retain`. Keep sensitive material out of the handoff and shell history.
 
 To record a review, first select the exact evidence **before** checking it. Use the `revision` returned by this selection as `review_revision`. This one also guards the selected bytes. For example, after recording the [stage check](#optional-checked-stages) and receiving the curator's decision in `approval.md`:
 

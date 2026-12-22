@@ -1,6 +1,8 @@
 # Stelline
 
-**Stelline keeps project memory in files you own.** Pause work with one assistant, open the folder with another and pick up from the last checked result. A person can read and edit the same files.
+## Close the chat. Keep your place.
+
+Stelline guides your AI assistant to record decisions, dead ends and next steps in Markdown you own. Switch models mid-project, check what changed and pick up from the last verified result.
 
 > **v0.1.0 preview.** Start with Core for everyday handoffs. Compaction is optional and works alongside your assistant's own summaries. Bridge's workspace changes are experimental. Try the [disposable exercise](evals/companions.md) first. Back up unfinished work, including untracked files, before you approve a migration.
 
@@ -24,6 +26,8 @@ STELLINE-HANDOFF.md     Goal, progress, blocker, next action and evidence
 
 Ask **“Continue”**, **“Pause here”** or **“Finish”**. With a different assistant, copy the folder and say **“Read AGENTS.md and continue.”** No chat history or service required. Reusing a workflow for a *new* project is different: start from blank templates, not a copy of someone's work.
 
+**[Project memory is automatic by default](USER-GUIDE.md#keep-memory-current-as-you-work)** when you set up Stelline. The assistant chooses what to keep and updates the handoff at meaningful changes. Correct it, add a detail or request a preview whenever you like. To save only on request, choose `init --memory manual` at setup. Existing routes keep their rules. Updates depend on the assistant following the instructions; no service watches your chat.
+
 Prefer a terminal? From the `stelline` folder on macOS or Linux, point the local command at an existing project folder:
 
 ```sh
@@ -39,7 +43,7 @@ Read existing instructions first. Setup is opt-in. See [the guide](references/co
 
 ## Two optional companions
 
-- **[Stelline Compaction](references/compaction.md)** (`./stelline compact`) — “Show me what would survive compaction.” Preview the exact Markdown, see what was left out, and check the result against current files. Works alongside a live session without changing it.
+- **[Stelline Compaction](references/compaction.md)** (`./stelline compact`) — “Show me what would survive compaction.” Preview the exact Markdown, see what was left out, and check the result against current files. Use [`--essentials`](references/compaction.md#choose-what-to-carry) to skip optional history. Works alongside a live session without changing it.
 - **[Stelline Bridge](references/bridge.md)** (`./stelline bridge`) — “Let me try this on an unfinished project.” Start with a read-only assessment or an external overlay. Rehearse a change and its reversal before deciding whether to apply it.
 
 [Try both on a disposable project](evals/companions.md). The original two-file workflow still works on its own.

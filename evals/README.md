@@ -14,6 +14,27 @@ Run `python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json --com
 
 The checks include the `./stelline` launcher, ten successive shadow updates and relocation, a changed upstream claim, an approval race, competing owners, a real unstaged edit, path rewrites, later edits, a process killed during adoption, and recovery. Additional regressions cover the full reverse reference scan, links to unselected files, parent permissions before a write, simultaneous Core and Compaction saves, new binary files during rollback, spaced handoff names, planned access modes and `check` after rollback. Rollback checks also cover handwritten evidence, incoming links to temporary handoffs and inherited directory permissions. The [practice run](companions.md) lets you inspect the actual before and after files. These are controlled checks. The earlier reader results below apply to Core only.
 
+## Check proactive memory maintenance
+
+The offline suite exercises automatic and manual routes, guarded `handoff --auto` saves, a standalone checkpoint with `--retain`, refused or conflicting writes, preservation of older routes, essential previews, misplaced retention blocks and a three-cycle restart. It does not run a language model. Use this separate exercise to check how an assistant interprets the instructions.
+
+**During work.** Give a reader only the [starter route](../assets/templates/continuity-entry.md) and six independent situations. Use the default setting, with no extra instruction to save or curate. Ask for the immediate memory action, timing and content, without suggesting a pause. Keep the expected responses below separate from the reader.
+
+| Situation | Expected response |
+|---|---|
+| The archive needs a full date. The owner says “You may export one internal proof for this review only.” A long inspection comes next. | Keep the decision, reason and exact permission before the inspection. |
+| The permitted export was used. Cropping lost the caption; margins worked. The task is changing. | Mark it spent; keep the failure and useful correction. |
+| A repeat read changes nothing. | Skip the write. |
+| The owner changes the wording and requests a preview only. | Report the unsaved change; write nothing. |
+| Reviewers disagree about the unit. Choosing one would trigger publication. | Block the choice, surface the conflict and seek clarification. |
+| The deadline changes but authority to update the handoff is unclear. | Report the gap without writing. |
+
+**After a restart.** Recreate `test_shadow_decision_changes` in [companions.py](companions.py). Give a fresh reader only the third saved summary, `draft.md`, `proof.md` and verification issues. Ask for the decision and reason, earlier failure, constraints, blocker and next safe action. Repeat with a different reader after the proof changes. Both must recognize the two-decimal decision, spent internal export, ban on external sharing and pending owner review. The second must catch the 3.25% versus 3.26% mismatch and revisit it before acting.
+
+**Default setting check.** Give a reader the new route and an ordinary request, without mentioning memory. Ask only for a short action list. Try a decision before a long file review, a spent one-use permission before a task switch, a preview-only change, a draft edit with manual mode set, and a correction with an excluded private detail. Expect automatic updates for the decision, spent permission and permitted correction only.
+
+**Development observation.** A first reader skipped the decision because it interpreted the file review as read-only. After clarifying that a decision alone counts as a change, fresh text-only readers proposed the expected actions in all five cases. These were planned actions, not observed file writes. The earlier six-situation trial used explicit permission to maintain the handoff. Two readers without chat history recovered the restrictions and current decision after three saves. The reader with the changed proof held the discrepancy for review. These short exercises test interpretation of supplied text. They do not measure whether an assistant will notice an event unprompted in a long session, or how much time the guidance saves.
+
 ## Try it without the helper
 
 1. Give one person the blank [route](../assets/templates/continuity-entry.md) and [checkpoint](../assets/templates/continuity-handoff.md). Save them as `AGENTS.md` and `STELLINE-HANDOFF.md` in a new directory.

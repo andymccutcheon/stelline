@@ -5,28 +5,14 @@ import re
 import sys
 
 import stelline
-from stelline import require
+from stelline import SECRET, require, safe_text
 
 
-# Best-effort tripwires. Only use material deliberately cleared for a handoff.
-SECRET = re.compile(
-    r"(?i)-----BEGIN [^-]*PRIVATE KEY|(?:bearer|basic)\s+[a-z0-9/+_.=-]{8,}|"
-    r"\b(?:api[-_ ]?key|access[-_ ]?token|auth[-_ ]?token|token|password|secret)"
-    r"[\s\"']*[:=]\s*\S|(?:sk-|gh[pousr]_|github_pat_|AKIA)[a-zA-Z0-9_-]{12,}|"
-    r"://[^\s/]+:[^\s/]+@"
-)
 PRIVATE = re.compile(
     r"(?i)^(?:\.git|\.ssh|\.aws|\.gnupg|\.config|\.netrc|\.npmrc|\.pypirc|\.docker|"
     r"\.kube|\.env.*|\.venv|id_(?:rsa|ed25519).*|.*(?:credential|secret|passwd|"
     r"password|auth\.json|token\.json).*|.*\.(?:pem|key|p12|pfx|kdbx))$"
 )
-
-
-def safe_text(value):
-    require(not SECRET.search(value), "Potential credential; remove it before proceeding")
-    require(not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]", value),
-            "Unsupported control characters")
-    return value
 
 
 def direct(raw):

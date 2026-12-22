@@ -92,6 +92,108 @@ class Companions(unittest.TestCase):
         self.assertEqual(preview["summary"], saved["summary"])
         return preview
 
+    def test_shadow_essentials(self):
+        self.retain()
+        self.pause("draft.md", "--blocker", "Await approval", "--retain",
+                   "Context [unit]: The body uses a thin space before %.")
+        before = tree(self.base)
+        full = self.compact("preview")
+        opts = ("--essentials", "--pin", "unit")
+        lean = self.compact("preview", *opts)
+        self.assertEqual(tree(self.base), before)
+        self.assertEqual(lean["retained"], ["one", "privacy", "rate", "last", "unit"])
+        self.assertEqual(lean["excluded"], {"noise": "essentials"})
+        self.assertLess(lean["bytes"], full["bytes"])
+        self.assertIn("Keep “北” local.", lean["summary"])
+        self.assertIn("Await approval", lean["summary"])
+        self.assertIn("thin space", lean["summary"])
+        self.assertNotIn("old log", lean["summary"])
+        self.compact("save", "--expect", lean["revision"], code=2)
+        self.compact("preview", *opts, "--budget", str(lean["bytes"] - 1), code=1)
+        self.compact("preview", *opts, "--omit", "privacy", code=2)
+        self.assertEqual(tree(self.base), before)
+        self.save(*opts, "--budget", str(lean["bytes"]))
+        self.assertTrue(self.compact("verify", *opts)["matches"])
+        self.assertFalse(self.compact("verify", code=1)["matches"])
+
+    def test_shadow_decision_changes(self):
+        self.core("init")
+        rule = "Do not send this proof outside the team."
+        blocker = "Owner review pending"
+        proof = "proof.md"
+        (self.root / proof).write_text("Internal proof: rate 3.25%.\n")
+        self.draft.write_text("Draft rate: 3.2%.\n")
+
+        def update(progress, action, *facts):
+            args = ["--auto", "--expect", self.core("handoff")["revision"], "--goal", "Check the rate",
+                    "--progress", progress, "--blocker", blocker, "--next", action,
+                    "--file", "draft.md", "--file", proof]
+            for fact in facts:
+                args.extend(["--retain", fact])
+            self.core("handoff", *args)
+            summary = self.save("--essentials")["summary"]
+            self.assertTrue(self.compact("verify", "--essentials")["matches"])
+            for text in (rule, blocker, action, "draft.md", proof):
+                self.assertIn(text, summary)
+            self.assertNotIn("Landscape proposal", summary)
+            return summary
+
+        update("Proof available", "Compare the proof",
+               "Constraint [send]: " + rule,
+               "Constraint [once]: You may export one internal proof for this review only.",
+               "Decision [short]: Use one decimal.", "Context [layout]: Landscape proposal.")
+        spent = "Internal export used. No further export authorized."
+        failure = "Rounding lost precision."
+        update("Rate differs", "Resolve the precision",
+               "Constraint [spent]: " + spent, "Supersede [once]: spent",
+               "Failure [round]: " + failure)
+        self.draft.write_text("Draft rate: 3.25%.\n")
+        final = update("Precision settled", "Compare the corrected rate with the proof",
+                       "Decision [exact]: Use two decimals to match the proof.",
+                       "Supersede [short]: exact")
+        for text in ("Use two decimals", spent, failure, "Supersede [once]: spent"):
+            self.assertIn(text, final)
+        for stale in ("Use one decimal.", "You may export", "Resolve the precision"):
+            self.assertNotIn(stale, final)
+        home = (self.root / "STELLINE-HANDOFF.md").read_text()
+        self.assertIn("You may export one internal proof", home)
+        self.assertEqual(home.count("<!-- icm-retain -->"), 1)
+        (self.root / proof).write_text("Revised internal proof: rate 3.26%.\n")
+        self.assertIn("changed: proof.md", self.compact("verify", "--essentials", code=1)["risks"])
+        self.assertEqual(self.shadow.read_text(), final)
+
+    def test_retain_misplaced(self):
+        # An automatic refresh must not erase a manually misplaced retention block.
+        self.core("init")
+        self.pause()
+        home = self.root / "STELLINE-HANDOFF.md"
+        for tag in ("icm-retain", "icm-retain:v3"):
+            content = home.read_text()
+            start = f"<!-- {tag} -->\n- Constraint [legal]: No sending.\n"
+            broken = content.replace("<!-- /icm-checkpoint -->",
+                                     start + f"<!-- /{tag} -->\n<!-- /icm-checkpoint -->")
+            home.write_text(broken)
+            before = tree(self.base)
+            rev = self.core("handoff")["revision"]
+            self.core("handoff", "--expect", rev, "--goal", "Check", "--progress", "Read",
+                      "--next", "Ask", "--file", "draft.md", code=2)
+            self.compact("preview", "--essentials", code=2)
+            self.assertEqual(tree(self.base), before)
+            home.write_text(content)
+
+    def test_bridge_memory(self):
+        before = tree(self.root)
+        for mode in ("automatic", "manual"):
+            self.side = self.base / mode
+            plan = self.plan(*(["--memory", mode] if mode == "manual" else []))
+            self.assertEqual(plan["after"]["memory"], mode)
+            self.assertIn("Project memory: " + mode, (self.side / "PLAN.md").read_text())
+            self.assertEqual(tree(self.root), before)
+            self.bridge("apply", "--approve", plan["approval"])
+            self.assertEqual(self.core("handoff")["memory"], mode)
+            self.leave()
+            self.assertEqual(tree(self.root), before)
+
     def test_shadow_cycles(self):
         self.retain()
         before = tree(self.root)
