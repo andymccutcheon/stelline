@@ -1,100 +1,198 @@
 # Stelline
 
-## Close the chat. Keep your place.
+**Memories for minds that weren’t there.**
 
-Stelline guides your AI assistant to record decisions, dead ends and next steps in Markdown you own. Switch models mid-project, check what changed and pick up from the last verified result.
+Imagine opening your project ten years from now with an AI that doesn’t exist yet. You ask, *“Why did we build it this way?”*
 
-> **v0.1.0 preview.** Start with Core for everyday handoffs. Compaction is optional and works alongside your assistant's own summaries. Bridge's workspace changes are experimental. Try the [disposable exercise](evals/companions.md) first. Back up unfinished work, including untracked files, before you approve a migration.
+It shows you the failed experiment that changed your mind.
 
-**[Start here: Stelline user guide](USER-GUIDE.md)** — Follow one museum label from the first draft to a fresh chat and final review.
+Stelline guides your AI agents to record decisions, dead ends and the evidence behind them as you work. That memory lives in Markdown files you own and travels with your project across sessions, models and platforms.
 
-Stelline is a portable [Agent Skill](https://agentskills.io) for setting up a project, organizing a repeatable workflow or adopting an existing workspace. It uses **Interpretable Context Methodology (ICM)**: numbered folders put steps in order, short instructions tell readers where to look, and Markdown records progress.
+**[Try it in two chats](#try-it-in-two-chats)** · [User guide](USER-GUIDE.md) · [Terminal quick start](#terminal-quick-start) · [Installation](#optional-skill-installation) · [v0.1.0 preview](#verification)
 
-This independent project builds on [icm-architect](https://github.com/RinDig/icm-architect/tree/8bc2f5610d3843b3ffa31a142effe6b6337fef3c) at `8bc2f56`. The [MIT license](LICENSE) and Jake Van Clief’s original copyright notice are preserved.
+## What a fresh chat can tell you
 
-- Paper: [Interpretable Context Methodology: Folder Structure as Agent Architecture](https://arxiv.org/abs/2603.16021) (Van Clief & McDermott)
-- Community: [Clief Notes](https://www.skool.com/cliefnotes)
+You and your assistant spot a mistake in a museum label. You fix it after closing the chat. The next day, you open the project with a different assistant.
 
-## Stelline Core: make a project resumable
+> **You:** Can I send the label to print?
+>
+> **Assistant:** Hold off. Yesterday’s draft said **38,400 birds**. I checked `label.md` against `count.md`, and both now say **38,400 nesting pairs**. The curator still needs to approve the correction.
 
-Ask **“Set up Stelline here”** with this kit available, or use the [two-file manual instructions](references/continuity.md). For a new folder, the entire footprint is:
+The handoff preserves the approval requirement. Checking the files keeps yesterday’s mistake off today’s to-do list.
 
-```text
-AGENTS.md               Where to start
-STELLINE-HANDOFF.md     Goal, progress, blocker, next action and evidence
-```
+| What you want to do | Where to start |
+| --- | --- |
+| Resume work with a different assistant | [Core: try a handoff](#try-it-in-two-chats) |
+| Check what a summary would leave out | [Compaction: preview a summary](#preview-a-shorter-summary) |
+| Try Stelline on work already in progress | [Bridge: inspect an existing project](#bring-an-existing-project) |
+| Run the same process with new inputs | [Build a repeatable workflow](#build-a-repeatable-workflow) |
 
-Ask **“Continue”**, **“Pause here”** or **“Finish”**. With a different assistant, copy the folder and say **“Read AGENTS.md and continue.”** No chat history or service required. Reusing a workflow for a *new* project is different: start from blank templates, not a copy of someone's work.
+## Try it in two chats
 
-**[Project memory is automatic by default](USER-GUIDE.md#keep-memory-current-as-you-work)** when you set up Stelline. The assistant chooses what to keep and updates the handoff at meaningful changes. Correct it, add a detail or request a preview whenever you like. To save only on request, choose `init --memory manual` at setup. Existing routes keep their rules. Updates depend on the assistant following the instructions; no service watches your chat.
+You need an assistant that can read and edit local files. **Stelline Core** requires no installation, database or background service.
 
-Prefer a terminal? From the `stelline` folder on macOS or Linux, point the local command at an existing project folder:
+### 1. Set up a practice folder
+
+- [Download Stelline as a ZIP](https://github.com/andymccutcheon/stelline/archive/refs/heads/main.zip). Unzip it and name the folder `stelline`.
+- Create an empty folder called `Tern exhibit` beside it.
+
+Give your assistant access to both folders and ask:
+
+> Read `SKILL.md` in `stelline`. Set up Stelline Core in the empty `Tern exhibit` folder.
+
+Core adds two files to `Tern exhibit`:
+
+- **`AGENTS.md`** tells the next assistant where to start and when to update memory.
+- **`STELLINE-HANDOFF.md`** records progress, decisions, open questions and the files to check.
+
+### 2. Compare two files
+
+In the same chat, ask:
+
+> In `Tern exhibit`, create `count.md` with the text “2024: 38,400 nesting pairs.” Create `label.md` with “2024: 38,400 birds.” Compare them and leave the draft as written. The curator must review the correction. Do not send anything to print.
+
+Check `STELLINE-HANDOFF.md` for the mismatch, the pending review and both filenames. Your assistant should record them automatically.
+
+### 3. Change a file and switch chats
+
+Close the chat. In `label.md`, replace “birds” with “nesting pairs” and save the file. Leave the handoff alone.
+
+Start a fresh chat in `Tern exhibit`, with a different model if you like. Give it only this prompt:
+
+> Read `AGENTS.md` and continue. Can I send the label to print? Show me which files you checked. Leave everything unchanged.
+
+**Check the answer.** The assistant should spot the correction and flag the pending review.
+
+[Finish the exercise with a curator review](USER-GUIDE.md#4-finish-after-review) · [Troubleshoot a missed handoff](USER-GUIDE.md#3-try-a-fresh-chat)
+
+## How automatic memory works
+
+**New projects use automatic memory by default.** Your assistant records decisions, failed approaches, permission changes and next steps at natural breaks. No need to tag messages or approve each update.
+
+You can step in at any time:
+
+- “Remember that these numbers are provisional.”
+- “Correction: the curator reviews the label, and the editor reviews the audio.”
+- “Show me what the next assistant will see. Preview only.”
+- “Don’t update memory for this task.”
+
+Choose [manual memory](references/continuity.md#memory-setting) to save only on request. Existing projects keep their settings.
+
+Updates depend on your assistant following the instructions and having write access. Stelline doesn’t monitor your chat or start sessions. A past permission in a handoff never authorizes a new action. Keep secrets and private logs out of project memory.
+
+## Preview a shorter summary
+
+When a chat gets long, ask your assistant to use **Stelline Compaction**:
+
+> Preview the essentials for a new chat. Keep the printing restriction word for word. Tell me what you left out and flag anything that changed.
+
+Inspect the exact text, pin a detail or verify a saved copy against current files. The preview leaves your project and chat untouched. Saving a copy needs your permission.
+
+[Choose what to keep](references/compaction.md#choose-what-to-carry) · [Preview, save and verify a summary](references/compaction.md#inspect-save-verify)
+
+## Bring an existing project
+
+Give your assistant access to both folders: Stelline and your existing project. Start with a read-only inspection:
+
+> Inspect this project with Stelline Bridge. Show me where progress is recorded and how a new assistant would resume. Leave the project untouched.
+
+**Bridge** can also create a reading guide outside your project or rehearse changes on an isolated copy of selected files.
+
+**Migration is experimental.** Back up unfinished work, including untracked files. Review the proposed changes and rollback plan. Applying the plan, rolling it back and recovering from an interruption each require separate approval.
+
+[Bridge safeguards and recovery](references/bridge.md) · [Practice a migration and rollback](evals/companions.md)
+
+## Build a repeatable workflow
+
+Ask “Structure this project for agents.” Stelline can organize work into stages with their own inputs, outputs and checks.
+
+In the [museum example](evals/fixtures/museum/), a change to the survey count means the label needs another review. The print proof must wait. Audio work can continue because it uses a separate interview.
+
+[Design a workflow](USER-GUIDE.md#build-a-repeatable-workflow) · [Explore five workspace patterns](references/forms.md) · [Try the stage checks](references/continuity.md#optional-checked-stages)
+
+## Terminal quick start
+
+On macOS or Linux with Git and Python 3.9 or newer, run this in an empty directory:
 
 ```sh
-./stelline init "/path/to/project"
-./stelline handoff "/path/to/project"
+git clone https://github.com/andymccutcheon/stelline.git
+cd stelline
+project="$(mktemp -d)"
+printf 'Practice project: %s\n' "$project"
+./stelline init "$project"
+./stelline handoff "$project"
 ```
 
-`./stelline --help` lists the commands. For Core alone, copy `scripts/stelline.py` and run `python3 -IB stelline.py` with the same arguments. No installation is required.
+The report should show `automatic` and `idle`. Use the temporary folder it prints in place of `Tern exhibit` for [the label exercise](#2-compare-two-files).
 
-**Already using an ICM workspace?** Follow the existing `AGENTS.md` route. Stelline keeps the current handoff, including `ICM-HANDOFF.md`, and understands the same ICM v2 markers. [Compatibility and setup details](references/continuity.md#existing-workspaces).
+For manual memory, replace the `init` line with `./stelline init "$project" --memory manual`. Running setup again preserves existing settings.
 
-Read existing instructions first. Setup is opt-in. See [the guide](references/continuity.md) for adopting an existing handoff, recording checks, and trying the [museum example](evals/fixtures/museum/). No packages, database or background service. Automated writes require POSIX locks; the files work without Python.
+<details>
+<summary>Using a text editor, standalone Python or an existing ICM workspace</summary>
 
-## Two optional companions
+You can [set up both files in a text editor](references/continuity.md#with-just-a-text-editor). The optional Python tools use the standard library and need a local filesystem with POSIX locking for writes.
 
-- **[Stelline Compaction](references/compaction.md)** (`./stelline compact`) — “Show me what would survive compaction.” Preview the exact Markdown, see what was left out, and check the result against current files. Use [`--essentials`](references/compaction.md#choose-what-to-carry) to skip optional history. Works alongside a live session without changing it.
-- **[Stelline Bridge](references/bridge.md)** (`./stelline bridge`) — “Let me try this on an unfinished project.” Start with a read-only assessment or an external overlay. Rehearse a change and its reversal before deciding whether to apply it.
+For Core alone, copy [scripts/stelline.py](scripts/stelline.py) and run `python3 -IB stelline.py` with the same arguments. Compaction and Bridge need their sibling modules in the kit.
 
-[Try both on a disposable project](evals/companions.md). The original two-file workflow still works on its own.
+For an ICM v2 workspace, follow its `AGENTS.md` instructions. Stelline keeps the current handoff, including `ICM-HANDOFF.md`. Older automation can use `scripts/icm.py` alongside `scripts/stelline.py`. [Read the compatibility notes](references/continuity.md#existing-workspaces).
 
-## What it does
-
-For larger workflows there are two design modes:
-
-- **Build**: extracts the structure already present in how you describe your work (the stages, the checks, what's stable vs. per-run), picks a form, and scaffolds the smallest workspace that carries it.
-- **Restructure**: audits an existing folder, classifies every file (catalog / contract / factory / product / dead), finds what points at each one, proposes a migration map for approval, then migrates and validates.
-
-Stelline builds workflows from three ICM primitives: a **sequence** (numbered steps, each one's output the next one's input), a **shelf** (a folder of same-shaped files), and a **catalog** (a small file that points down). The forms are recipes over them: **Pipeline**, **Record library**, **Knowledge bundle** (including one built from transcripts and research, with every quote checked against its source), **Context map**, and **System map**. They nest.
-
-Every step ends at a **check** (a person, a script, or a small model) so a wrong turn is caught before the next step amplifies it. Every result is validated with the **walk test**: an agent with no memory must orient, act, and report status from the files alone.
-
-The workspaces it builds are plain folders and markdown with `AGENTS.md` as the entry file, the name most agents read by default; an owner may request a pointer for another tool. Nothing in a workspace depends on one vendor.
+</details>
 
 ## Optional skill installation
 
-Do not overwrite an existing skill or a locally customized continuity suite. A separate checkout works without installing anything.
+If your assistant supports [Agent Skills](https://agentskills.io), you can install Stelline once for repeated use. Otherwise, point it at the downloaded `SKILL.md`.
 
-Keep the folder named `stelline`: a skill's name must match its folder. Include `SKILL.md`, the guides, `LICENSE`, `references/`, `assets/`, `scripts/`, `evals/` and the `stelline` launcher. Leave out Git metadata and local working notes.
+<details>
+<summary>Installation locations for Codex, Claude, Gemini CLI, Hermes and other assistants</summary>
 
-| Agent | Put the `stelline/` folder in |
-|---|---|
-| Codex | `~/.agents/skills/` (all projects) or `.agents/skills/` in a repo |
-| Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` |
-| Hermes Agent | `~/.hermes/skills/`, or list `~/.agents/skills` under `skills.external_dirs` in its config |
+Use a clean copy named `stelline`. Include `SKILL.md`, `LICENSE`, the launcher, the guides and the `assets/`, `scripts/`, `references/` and `evals/` folders. Exclude Git metadata and private notes. Preserve any existing skill or customized workflow.
+
+| Assistant | Where to put the `stelline` folder |
+| --- | --- |
+| Codex | `~/.agents/skills/` or `.agents/skills/` in a repository |
 | Claude Code | `~/.claude/skills/` or `.claude/skills/` in a project |
-| Claude apps | zip the folder (the folder itself is the zip root) and upload it under Customize → Skills |
-| Cursor, GitHub Copilot and other Agent Skills clients | that client's skills folder |
-| Any other agent or model | give it the folder and say "use this skill", or paste `SKILL.md` and then each file it points you to |
+| Claude apps | Zip the folder with `stelline/` at the root and upload it under Customize → Skills |
+| Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` |
+| Hermes Agent | `~/.hermes/skills/` or a directory listed in `skills.external_dirs` |
+| Cursor, GitHub Copilot and other Agent Skills clients | Your client's skills folder |
 
-One copy in `~/.agents/skills/` serves Codex and Gemini CLI, and Hermes can be pointed at it.
+In an empty practice folder, ask “Set up Stelline here.”
 
-Then ask your agent to “Set up Stelline here”, “Structure this for agents” or “Build me a workspace for X”.
+</details>
 
 ## What's inside
 
-- `SKILL.md`: the method. Load it first; it routes to the rest.
-- `references/`: the detail, read only when a step needs it.
-- `assets/templates/`: blank starters a workspace copies.
-- `stelline`: local command for Core, Compaction and Bridge. It requires a POSIX shell and Python 3.9 or newer.
-- `scripts/`: optional standard-library Python. Core’s `stelline.py` works alone. Run `compact.py` and `bridge.py` from the trusted kit with their sibling modules. Copy the other utilities to `_tools/` only if needed. They check that links and input paths resolve, draw a workspace (or several) as one interactive graph, generate indexes, and check quotes against their sources. An agent without a shell can skip them.
+- [SKILL.md](SKILL.md) guides the assistant through the tasks in the [user guide](USER-GUIDE.md).
+- [The command-line tool](stelline) runs Core, Compaction and Bridge. Run `./stelline --help` or [browse the commands](USER-GUIDE.md#optional-tools).
+- [Templates](assets/templates/) and [operating guides](references/) cover handoffs and larger workflows.
+- [Utilities](scripts/) can [check links](scripts/links.py), [draw a workspace map](scripts/viz.py), [build an index](scripts/index.py) and [verify quotes](scripts/quotes.py).
 
-## Verify the preview
+## Verification
 
-From the kit: `python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json`. Add `--companions` for the full suite, including a disposable Git exercise. The offline suite makes disposable copies, not changes to your project. It does not measure real-world speed or guarantee an assistant follows instructions. See the [fresh-reader comparisons](evals/README.md) for results and limits. The held-out exercise matched ordinary Markdown; faster delivery and less human rework have not been demonstrated in live projects.
+The [preview tests](evals/README.md) cover interrupted writes, competing edits, changed evidence and repeated summaries.
+
+In a [ten-case comparison](evals/transfer.md), readers using Stelline and readers using ordinary Markdown each scored 10/10. Both groups reported 41 file reads. Real-world time savings remain unmeasured.
+
+<details>
+<summary>Run the offline checks on disposable projects</summary>
+
+Run from the kit folder. The full suite uses Git for a temporary test repository. Omit `--companions` for Core alone.
+
+```sh
+python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json --companions
+python3 -IB scripts/links.py .
+```
+
+</details>
 
 ## Contributing and security
 
-See [Contributing](CONTRIBUTING.md) for tests and pull requests. Report vulnerabilities through the [security policy](SECURITY.md). Keep project notes and rehearsal copies private.
+[Contribute a change](CONTRIBUTING.md) or [report a vulnerability privately](SECURITY.md). Use fictional examples to keep project notes and rehearsal copies private.
 
-[MIT license](LICENSE).
+## Background and license
+
+Stelline takes its name from Dr. Ana Stelline, the memory designer in *Blade Runner 2049*.
+
+Stelline builds on [icm-architect at `8bc2f56`](https://github.com/RinDig/icm-architect/tree/8bc2f5610d3843b3ffa31a142effe6b6337fef3c). This independent project preserves Jake Van Clief’s original copyright notice and the [MIT license](LICENSE).
+
+[Interpretable Context Methodology (ICM) by Van Clief and McDermott](https://arxiv.org/abs/2603.16021) · [Clief Notes community](https://www.skool.com/cliefnotes)
