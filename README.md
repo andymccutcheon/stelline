@@ -1,12 +1,10 @@
 # Stelline
 
-**Memories for minds that weren’t there.**
+**Optimized agent memory for long-running projects.**
 
-Imagine opening your project ten years from now with an AI that doesn’t exist yet. You ask, *“Why did we build it this way?”*
+Your AI agent uses Stelline to record decisions, constraints and next steps in a Markdown file that stays with your project.
 
-It shows you the failed experiment that changed your mind.
-
-Stelline guides your AI agents to record decisions, dead ends and the evidence behind them as you work. That memory lives in Markdown files you own and travels with your project across sessions, models and platforms.
+When you start a new session or switch models, the next agent can check what changed and resume the task without loading the full conversation.
 
 **[Try it in two chats](#try-it-in-two-chats)** · [User guide](USER-GUIDE.md) · [Terminal quick start](#terminal-quick-start) · [Skill suite](#optional-skill-installation) · [v0.1.0 preview](#verification)
 
