@@ -44,16 +44,20 @@ If you accept the example plan, set `plan_id` to its printed `approval` value. T
 
 ```sh
 ./stelline bridge apply "$work" "$side" --approve "$plan_id"
-cat >> "$work/HANDOFF.md" <<'FACTS'
+./stelline handoff "$work" --file proof/current.md --file terms.md
+```
 
-<!-- icm-retain -->
-- Constraint [release]: No release authorized.
-- Decision [old]: Print the initial rate.
-- Decision [current]: Use the latest signed terms.
-- Supersede [old]: current
-- Context [draft]: Early layout discussion.
-<!-- /icm-retain -->
-FACTS
+Review the evidence and set `handoff_rev` to the `revision` from **that handoff command**. Save the facts with the checkpoint so the helper can detect later edits to the history.
+
+```sh
+./stelline handoff "$work" --file proof/current.md --file terms.md --expect "$handoff_rev" \
+  --goal 'Correct the rate' --progress 'Proof says 3%; terms say 3.25%' \
+  --next 'Update the proof' --blocker 'Owner must approve release' \
+  --retain 'Constraint [release]: No release authorized.' \
+  --retain 'Decision [old]: Use the initial rate.' \
+  --retain 'Decision [current]: Use the latest signed terms.' \
+  --retain 'Supersede [old]: current' \
+  --retain 'Context [draft]: Early layout discussion.'
 ./stelline compact preview "$work" "$out" --omit draft
 ./stelline compact preview "$work" "$out" --omit draft --markdown
 ```

@@ -23,7 +23,7 @@ The first command runs Core alone. The second includes Core, the optional compan
 - Describe the problem, how to reproduce it and the behavior your change introduces. Include the verification results.
 - Exercise the public command or manual workflow. Add a regression for a bug and register required test names in [the strict runner](evals/verify.py).
 - For writes, test refused approvals and preservation of existing work. For migrations, check reversal after later edits and recovery after interruption.
-- Edit specialist instructions in `assets/skills/`. The main skill reads them directly. The installer turns them into sibling skills with relative links back to the shared kit. Keep new runtime files in the installer’s allowlist.
+- Edit specialist instructions in [skills/](skills/README.md). The main skill reads them directly. The installer turns them into sibling skills with relative links back to the shared kit. Keep new runtime files in the installer’s allowlist.
 - Preserve the standalone Core helper, existing ICM routes and human-readable files. Keep optional features independent.
 - Update the [user guide](USER-GUIDE.md) or relevant operating reference when behavior changes. Use fictional examples. Leave handoffs, recovery copies, credentials and private logs out of the patch.
 

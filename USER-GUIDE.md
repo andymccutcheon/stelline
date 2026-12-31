@@ -50,7 +50,7 @@ For everyday work, set up a new project once. Start the next chat in the same fo
 
 ## Install the suite
 
-Skip installation if you want to use the [two-chat exercise](#use-stelline-core) directly. A client that accepts only one skill, or isolates each skill from its neighbors, can use the complete `stelline` folder with its single `SKILL.md`. The main skill opens the same short instructions as the shortcuts. Keep `assets/skills/` with the kit.
+Skip installation if you want to use the [two-chat exercise](#use-stelline-core) directly. A client that accepts only one skill, or isolates each skill from its neighbors, can use the complete `stelline` folder with its single `SKILL.md`. The main skill opens the same [specialist instructions](skills/README.md) as the shortcuts. Keep `skills/` with the kit.
 
 For a client that reads sibling skill folders, use macOS or Linux with Python 3.9 or newer. Run from the trusted source folder, separate from the destination. Choose the **directory that holds skills**, without adding `stelline` to the end. The example uses `~/.agents/skills`; use [your client’s location](README.md#optional-skill-installation) if different. Its parent must already exist. Use a direct path without symlinks.
 

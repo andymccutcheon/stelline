@@ -179,6 +179,25 @@ class Portable(unittest.TestCase):
         self.assertIn("now.md", run.stdout)
         self.assertNotIn("later.md", run.stdout)
 
+        node.write_text("# ![Project](missing-banner.jpg)\n")
+        run = invoke(KIT / "scripts/links.py", self.root)
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("missing-banner.jpg", run.stdout)
+
+    def test_workspace_map(self):
+        (self.root / "Field notes.md").write_text("# Tern survey\n\n[Count](count.md)\n")
+        (self.root / "count.md").write_text("# Count\n\n17 nesting pairs.\n")
+        graph = self.base / "graph.jsonl"
+        page = self.base / "map.html"
+        for tool, args in (("index", [self.root]), ("links", [self.root, "--graph", graph]),
+                           ("viz", [graph, "-o", page])):
+            run = invoke(KIT / f"scripts/{tool}.py", *args)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("[Tern survey](Field%20notes.md)", (self.root / "_index.md").read_text())
+        self.assertIn({"edge": ["Field notes.md", "count.md"]},
+                      [json.loads(line) for line in graph.read_text().splitlines()])
+        self.assertIn("17 nesting pairs.", page.read_text(encoding="utf-8"))
+
     def test_dirty_code(self):
         shutil.copytree(self.fixtures / "museum", self.root, dirs_exist_ok=True)
         source = self.root / "billing.py"
@@ -841,7 +860,7 @@ def main():
     args = parser.parse_args()
     Portable.fixtures = args.fixtures
     tests = unittest.defaultTestLoader.loadTestsFromTestCase(Portable)
-    required = set("init stelline_compatibility conflict move museum quotes links dirty_code completed_stage "
+    required = set("init stelline_compatibility conflict move museum quotes links workspace_map dirty_code completed_stage "
                    "competing interrupted boundaries manual preserve_review first_review "
                    "permission init_preflight cite_review manual_refs edit_pause "
                    "review_draft modes_and_routes quote_edges contract_loss plain_context "

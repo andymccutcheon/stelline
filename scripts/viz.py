@@ -131,7 +131,8 @@ def main():
               "root": max(degree, key=degree.get) if degree else (nodes[0]["data"]["id"] if nodes else "")}
     data = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
     html = SHELL.replace("__NAME__", json.dumps(" + ".join(names))).replace("__DATA__", data)
-    out.write_text(html, encoding="utf-8", newline="\n")
+    with out.open("w", encoding="utf-8", newline="\n") as stream:
+        stream.write(html)
     print(f"wrote {out.name}: {len(nodes)} nodes, {len(edges)} edges")
 
 
@@ -139,7 +140,7 @@ SHELL = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>OKF Bundle Viewer</title>
+<title>Stelline Workspace Viewer</title>
 <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.28.1/dist/cytoscape.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js"></script>
 <style>
@@ -339,7 +340,7 @@ window.BUNDLE = __DATA__;
 (function () {
   const bundle = window.BUNDLE;
   const bundleName = window.BUNDLE_NAME;
-  document.title = `${bundleName} — OKF Viewer`;
+  document.title = `${bundleName} — Stelline Workspace Viewer`;
   document.getElementById("bundle-name").textContent = bundleName;
 
   // Populate type filter

@@ -23,6 +23,7 @@ RESOURCES = {
     "references": ("architecture.md bridge.md bundle-from-sources.md compaction.md "
                    "continuity.md core.md forms.md protocol.md system-map.md"),
     "assets": "stelline-header.jpg",
+    "skills": "README.md",
     "assets/templates": ("CONTEXT.md bundle-schema.md claim.md concept.md context-map-node.md "
                          "context-map-schema.md continuity-entry.md continuity-handoff.md entry.md "
                          "keep-out.txt object.md plan.md process.md questionnaire.md source.md "
@@ -42,11 +43,11 @@ def package():
             key = Path(folder) / item
             files[Path("stelline") / key] = stelline.read(stelline.local(KIT, key.as_posix()))
     for name in SPECIALISTS:
-        key = f"assets/skills/{name}.md"
+        key = f"skills/{name}.md"
         card = stelline.read(stelline.local(KIT, key))
         files[Path("stelline") / key] = card
         # Exactly one SKILL.md per folder, with one shared copy of the protocol.
-        files[Path(name) / "SKILL.md"] = card.replace(b"../../references/", b"../stelline/references/")
+        files[Path(name) / "SKILL.md"] = card.replace(b"../references/", b"../stelline/references/")
         files[Path(name) / "LICENSE"] = files[Path("stelline/LICENSE")]
     for name in NAMES:
         entry = files[Path(name) / "SKILL.md"].decode("utf-8")

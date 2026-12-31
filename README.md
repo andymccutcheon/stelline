@@ -4,7 +4,7 @@ Your AI agent uses Stelline to record decisions, constraints and next steps in a
 
 When you start a new session or switch models, the next agent can check what changed and resume the task without loading the full conversation.
 
-**[Try it in two chats](#try-it-in-two-chats)** · [User guide](USER-GUIDE.md) · [Terminal quick start](#terminal-quick-start) · [Skill suite](#optional-skill-installation) · [v0.1.0 preview](#verification)
+**[Try it in two chats](#try-it-in-two-chats)** · [User guide](USER-GUIDE.md) · [Terminal quick start](#terminal-quick-start) · [Browse all 10 skills](skills/README.md) · [Verification](#verification)
 
 ## What a fresh chat can tell you
 
@@ -20,6 +20,7 @@ The handoff preserves the approval requirement. Checking the files keeps yesterd
 | --- | --- |
 | Resume work with a different assistant | [Core: try a handoff](#try-it-in-two-chats) |
 | Check what a summary would leave out | [Compaction: preview a summary](#preview-a-shorter-summary) |
+| Focus on one task without losing project history | [Try the working view](references/compaction.md#working-memory) |
 | Try Stelline on work already in progress | [Bridge: inspect an existing project](#bring-an-existing-project) |
 | Run the same process with new inputs | [Build a repeatable workflow](#build-a-repeatable-workflow) |
 
@@ -140,7 +141,7 @@ For an ICM v2 workspace, follow its `AGENTS.md` instructions. Stelline keeps the
 
 ## Optional skill installation
 
-You can use all ten workflows through [one skill](SKILL.md). If your assistant supports [Agent Skills](https://agentskills.io) in sibling folders, one command also installs nine direct shortcuts alongside `stelline`. Both use the same [protocol](references/protocol.md).
+You can use all ten workflows through [one skill](SKILL.md). If your assistant supports [Agent Skills](https://agentskills.io) in sibling folders, one command also installs [nine direct shortcuts](skills/README.md) alongside `stelline`. Both use the same [protocol](references/protocol.md).
 
 From a trusted copy of the kit, choose your client's skills directory. For example, if it uses `~/.agents/skills`:
 
@@ -155,7 +156,17 @@ This adds skills only. **You choose which projects use Stelline.** In a new prac
 <details>
 <summary>Installation locations for Codex, Claude, Gemini CLI, Hermes and other assistants</summary>
 
-For a single-skill upload, use a clean copy named `stelline`. Include `SKILL.md`, `LICENSE`, the launcher, the guides and the `assets/`, `scripts/`, `references/` and `evals/` folders. Exclude Git metadata and private notes. Preserve any existing skill or customized workflow.
+For a single-skill upload, build a clean copy from the kit folder on macOS or Linux with Python 3.9 or newer:
+
+```sh
+bundle="$(python3 -IB -c 'import pathlib, tempfile; print(pathlib.Path(tempfile.mkdtemp()).resolve())')"
+./stelline skills install "$bundle"
+printf 'Upload this folder: %s/stelline\n' "$bundle"
+```
+
+After a successful install, upload only the printed `stelline/` folder. It includes all ten workflows and their shared files. The installer skips Git metadata, private notes, the experimental adapter and the three manual evaluation cases.
+
+Without Python, use a fresh [source ZIP](https://github.com/andymccutcheon/stelline/archive/refs/heads/main.zip). Rename the extracted folder to `stelline` and keep only the top-level guides, `SKILL.md`, `LICENSE`, the `stelline` launcher, `skills/`, `assets/`, `scripts/`, `references/` and `evals/`. This copy includes the manual exercises. Preserve any existing skill or customized workflow.
 
 | Assistant | Where to put the `stelline` folder |
 | --- | --- |
@@ -175,7 +186,8 @@ In an empty practice folder, ask “Set up Stelline here.”
 - [SKILL.md](SKILL.md) guides the assistant through the tasks in the [user guide](USER-GUIDE.md).
 - [The command-line tool](stelline) runs Core, Compaction and Bridge. Run `./stelline --help` or [browse the commands](USER-GUIDE.md#optional-tools).
 - [Templates](assets/templates/) and [operating guides](references/) cover handoffs and larger workflows.
-- [Utilities](scripts/) can [check links](scripts/links.py), [draw a workspace map](scripts/viz.py), [build an index](scripts/index.py) and [verify quotes](scripts/quotes.py).
+- [Utilities](scripts/) can [check links](scripts/links.py), [draw a workspace map](scripts/viz.py), [build an index](scripts/index.py) and [verify quotes](scripts/quotes.py). The map embeds note contents and loads two JavaScript libraries from a CDN when opened.
+- The [experimental OpenCode adapter](https://github.com/andymccutcheon/stelline/tree/main/adapters/opencode) runs from a source checkout. The skill installer leaves it out.
 
 ## Verification
 

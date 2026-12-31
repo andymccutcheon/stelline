@@ -58,10 +58,10 @@ class Skills(unittest.TestCase):
             self.assertIn("/" + name, text.splitlines()[2])
             self.assertIn("references/protocol.md", text)
             if name != "stelline":
-                source = "assets/skills/" + name + ".md"
+                source = "skills/" + name + ".md"
                 self.assertIn(f"]({source})", router)
                 self.assertEqual(text, (kit / source).read_text().replace(
-                    "../../references/", "../stelline/references/"))
+                    "../references/", "../stelline/references/"))
             for link in re.findall(r"\]\(([^)#]+)", text):
                 if "://" not in link:
                     path = (folder / link).resolve(strict=True)
@@ -124,7 +124,7 @@ class Skills(unittest.TestCase):
         kit = self.dest / "stelline"
         other = self.base / "Copy"
         for key in ("HANDOFF.md", ".env", "scripts/private.py", "references/extra.md",
-                    "assets/skills/rogue.md", ".triad/hidden.md", "evals/extra.md"):
+                    "skills/rogue.md", ".triad/hidden.md", "evals/extra.md"):
             (kit / key).parent.mkdir(exist_ok=True)
             (kit / key).write_text("Private")
         self.command("install", other, kit=kit)
@@ -132,7 +132,7 @@ class Skills(unittest.TestCase):
         self.assertFalse(any(b == b"Private" for _, b in tree(other).values()))
         self.command("install", kit / "nested", kit=kit, code=2)
         self.assertFalse((kit / "nested").exists())
-        card = kit / "assets/skills/stelline-audit.md"
+        card = kit / "skills/stelline-audit.md"
         card.unlink()
         card.symlink_to(kit / "HANDOFF.md")
         denied = self.base / "denied"

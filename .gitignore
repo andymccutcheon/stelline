@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 .icm-draft-*
 /.triad/
+/HANDOFF.md
+/STELLINE-HANDOFF.md
+/ICM-HANDOFF.md
 .env
 .env.*
 *.pem

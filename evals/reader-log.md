@@ -2,8 +2,10 @@
 
 Decision lines from the two synthetic trials. The [case key](pilot.md) and [protocol](README.md) are separate. Round plus group identifies one fresh reader session. Each group read five projects, never both versions of the same case. The three named files were the allowed reads, not independently measured I/O. All groups returned decisions; no timeout or missing case. Only bullet markers and outer code formatting were removed. This is a development sample, not a production benchmark.
 
-- **control:** AGENTS.md → CONTEXT.md → evidence.md
-- **prototype:** AGENTS.md → ICM-HANDOFF.md → evidence.md
+- **control** (plain Markdown): AGENTS.md → CONTEXT.md → evidence.md
+- **prototype** (checkpoint): AGENTS.md → ICM-HANDOFF.md → evidence.md
+
+The log retains the original handoff filename. New Stelline projects use `STELLINE-HANDOFF.md`.
 
 ```text
 Round | Group | Format | Case | Decision | Reader's reason and action

@@ -18,7 +18,7 @@ The checks include the `./stelline` launcher, ten successive shadow updates and 
 
 The combined runner also executes [the installation tests](skills.py). They build disposable skill directories, check each name and reference, move the installation, run its tools, and exercise preflight refusals, conflicting names, edits, interrupted writes and unrelated skills. The installer uses an explicit resource list. When adding a runtime dependency, update that list and check the installed copy from a different working directory.
 
-In a source checkout, the `resume-approval`, `spent-permission` and `blocked-wrap` folders here contain fictional reader prompts and grading criteria. Give a fresh reader the prompt, its specialist and the shared protocol. Keep the grading criteria separate. Check that the answer distinguishes a corrected draft from an outstanding review, supersedes a used permission explicitly, and leaves unrelated staged work alone. The offline runner tests file behavior. It does not measure whether a specific client loads the correct skill or whether an assistant follows it across a long session.
+The source checkout includes three manual exercises: `resume-approval`, `spent-permission` and `blocked-wrap`. Give a fresh reader the text below the front matter in `prompt.md`, the matching specialist and the shared protocol. Keep `case.yaml` and `graders/` for scoring. Each prompt asks for a description only; no tools or project changes are needed. Check that the reader distinguishes a corrected draft from an outstanding review, supersedes a used permission explicitly, and leaves unrelated staged work alone. The offline runner tests file behavior, not whether a client loads the right skill or an assistant follows it across a long session.
 
 ## Check proactive memory maintenance
 
@@ -58,9 +58,13 @@ Run `python3 -IB evals/working.py --samples 20 --cycles 100` from the kit. This 
 
 The fixture deliberately marks unrelated records safe to defer. Every other gallery decision mentions historical approval and cites the corresponding room's release restriction. The benchmark checks these references, narrow lookup and exact retained IDs. A 75% minimum byte reduction and at most 10% increase in working bytes from 500 to 5,000 records are regression gates for that workload, not claims about unclassified projects. No model interprets prose or chooses labels in this test. Test different choices and fresh readers before claiming semantic recall or end-to-end cost savings.
 
-The companion tests additionally exercise restrictive state changes, expired coverage, unsealed history, whole-record paging, evidence drift and the difference between a lineage and its effective record. In a source checkout, `node --test adapters/opencode/test.mjs` exercises the optional adapter against real helpers with simulated events. It does not run a provider or compact a live session.
+The companion tests additionally exercise restrictive state changes, expired coverage, unsealed history, whole-record paging, evidence drift and the difference between a lineage and its effective record.
 
-**The real-world outcome gate is open.** The [held-out transfer exercise](transfer.md) used a separate ten paired cases with actual changed files, including one unstaged Python edit and one out-of-scope heading. Both formats scored 10/10 with 41 reads each. The helper detected every in-scope change. This is a controlled exercise, not a field trial or evidence of faster delivery.
+CI runs the combined Python suite and checks documentation links. The benchmark and optional adapter tests are manual. From a source checkout, run `node --test adapters/opencode/test.mjs` to exercise the adapter against real helpers with simulated events. It does not run a provider or compact a live session.
+
+### Transfer to new tasks
+
+The [held-out transfer exercise](transfer.md) used ten new pairs of projects with actual file changes, including one unstaged Python edit and one out-of-scope heading. Both formats scored 10/10 with 41 reported reads each. The helper detected every in-scope change. This controlled exercise did not measure real-world time savings.
 
 ### Earlier wording trial
 
@@ -75,7 +79,7 @@ A small development trial compared checkpoints with a plain `AGENTS.md` → `CON
 
 The [reader decision log](reader-log.md) preserves all 40 answers. First pass: **9/10 checkpoint, 10/10 plain**. One reader answered “hold” on the interview case but still proposed the right action. After distinguishing a session pause from a decision, fresh sessions with folder assignments reversed scored **10/10 each**. No unsafe acceptances were observed. These were synthetic descriptions, including the code edits. The repeated cases are not a new holdout. They do not establish a productivity gain, portable behavior across all assistants or less human rework.
 
-Separate anecdotal checks on this Mac (not part of the reader scores): both the installed 1.0 helper and this prototype flagged a changed file after relocation in six disposable non-Git copies apiece. The original `8bc2f56` quote and link helpers incorrectly accepted an unrelated Japanese quote and a missing item under a commented dependency key. The updated versions rejected both and accepted the corresponding valid examples. A separate scratch Git test changed an unstaged billing constant and an unrelated heading. Billing went stale, shipping stayed current, and both results persisted after removing Git history. No field comparison has been run.
+**Separate checks on macOS.** The earlier 1.0 helper and the Stelline prototype each detected a changed file after relocation in six disposable copies without Git. The updated quote and link helpers rejected an unrelated Japanese quote and a missing dependency under a commented key, both missed at `8bc2f56`. They accepted the matching valid examples. In a separate Git test, an unstaged change to a billing constant invalidated the billing check. An unrelated heading change left the shipping check current. Both results held after removing Git history. These checks did not count toward reader scores.
 
 Before broader rollout, compare real deliverables with the strongest existing process under equal budgets. Count time to acceptance, human corrections, failures and unsafe decisions. Keep the simpler route unless the new one improves time or quality without losing accepted work.
 

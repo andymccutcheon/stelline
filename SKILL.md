@@ -10,15 +10,15 @@ Help someone continue a project from its own files. Read the [shared protocol](r
 
 | Request | Instruction |
 | --- | --- |
-| Set up Stelline here; make this folder resumable | [stelline-init](assets/skills/stelline-init.md) |
-| Continue from this handoff; what needs attention? | [stelline-start](assets/skills/stelline-start.md) |
-| Keep decisions current; remember or correct a fact | [stelline-memory](assets/skills/stelline-memory.md) |
-| Save a checkpoint and stop | [stelline-pause](assets/skills/stelline-pause.md) |
-| What would survive compaction? Verify a summary | [stelline-compact](assets/skills/stelline-compact.md) |
-| Try Stelline on existing work; rehearse or reverse adoption | [stelline-bridge](assets/skills/stelline-bridge.md) |
-| Is this memory still reliable? What conflicts or is missing? | [stelline-audit](assets/skills/stelline-audit.md) |
-| Close the session; check whether the work is finished | [stelline-wrap](assets/skills/stelline-wrap.md) |
-| Structure this for agents; map a system or design a repeatable workflow | [stelline-architect](assets/skills/stelline-architect.md) |
+| Set up Stelline here; make this folder resumable | [stelline-init](skills/stelline-init.md) |
+| Continue from this handoff; what needs attention? | [stelline-start](skills/stelline-start.md) |
+| Keep decisions current; remember or correct a fact | [stelline-memory](skills/stelline-memory.md) |
+| Save a checkpoint and stop | [stelline-pause](skills/stelline-pause.md) |
+| What would survive compaction? Verify a summary | [stelline-compact](skills/stelline-compact.md) |
+| Try Stelline on existing work; rehearse or reverse adoption | [stelline-bridge](skills/stelline-bridge.md) |
+| Is this memory still reliable? What conflicts or is missing? | [stelline-audit](skills/stelline-audit.md) |
+| Close the session; check whether the work is finished | [stelline-wrap](skills/stelline-wrap.md) |
+| Structure this for agents; map a system or design a repeatable workflow | [stelline-architect](skills/stelline-architect.md) |
 
 A name with a leading slash has the same meaning in a message. If the user names a specialist, follow that instruction directly. If the user only says “Stelline”, explain the choices; do not change anything. On existing work with unclear ownership, inspect first. An assessment, preview or read-only request forbids writes even in automatic mode.
 

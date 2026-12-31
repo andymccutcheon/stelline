@@ -54,7 +54,7 @@ This pipeline replaces Build mode steps 1 and 3 to 5; it never moves the subject
 
 List the tree. Classify each area: catalog / contract / factory / product / dead (Restructure mode). Infer nouns (types, durable files, note kinds) and verbs (movements that repeat). Mark universe. Present the proposed tree and cluster list. Get approval.
 
-On a code-heavy tree, an AST graph tool (e.g. `graphify extract --code-only`: local, no model) can draft the inventory. Its EXTRACTED edges carry `file L<line>` and can seed citations and Hits; INFERRED edges are proposals that pass a check. Never paste its report into a card, or install its assistant hooks in the workspace. On private material add `--backend ollama` and set `GRAPHIFY_QUERY_LOG_DISABLE=1`.
+For a code-heavy project, an optional local code graph can help draft the inventory. Cite the file and line for each observed connection. Verify inferred connections against the source before including them. Keep private material local, check the tool's logging settings, and do not install assistant hooks or paste a raw report into a card.
 
 ### 1 — Catalog
 
