@@ -340,6 +340,41 @@ class Portable(unittest.TestCase):
                         "- " + fact + "\n- Supersede [a]: b\n<!-- /icm-retain -->")))
         self.assertTrue(home.read_text().endswith("Keep my postscript.\n"))
 
+    def test_memory_audit(self):
+        self.cli("init")
+        self.assertEqual(self.cli("audit", code=1)["status"], "idle")
+        path = self.root / "survey.md"
+        path.write_text("38,400 pairs.")
+        revision = self.cli("handoff", "--file", "survey.md")["revision"]
+        self.cli("handoff", "--auto", "--expect", revision, "--goal", "Exhibit",
+                 "--progress", "Source checked", "--next", "Review label",
+                 "--file", "survey.md", "--blocker", "Approval pending",
+                 "--retain", "Decision [old]: Count birds.",
+                 "--retain", "Decision [unit]: Use nesting pairs.",
+                 "--retain", "Supersede [old]: unit")
+        before = tree(self.root)
+        result = self.cli("audit")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["active"], {"unit": "Decision"})
+        self.assertEqual(result["superseded"], {"old": "unit"})
+        self.assertNotIn("Count birds", str(result))
+        self.assertEqual(tree(self.root), before)
+        path.write_text("Changed")
+        self.assertEqual(self.cli("audit", code=1)["changed"], ["survey.md"])
+        path.unlink()
+        (self.root / ".icm-draft-paused").write_text("Unresolved draft")
+        before = tree(self.root)
+        stale = self.cli("audit", code=1)
+        self.assertTrue(stale["drafts"])
+        self.assertEqual(stale["missing"], ["survey.md"])
+        self.assertEqual(tree(self.root), before)
+        note = self.root / "STELLINE-HANDOFF.md"
+        note.write_text(note.read_text().replace("Decision [unit]", "Decision [old]"))
+        before = tree(self.root)
+        self.assertIn("Duplicate fact", self.cli("audit", code=2)["error"])
+        self.assertEqual(tree(self.root), before)
+
     def test_memory_default(self):
         self.cli("init")
         self.assertEqual(self.cli("pack")["memory"], "automatic")
@@ -801,7 +836,7 @@ def main():
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--companions", action="store_true",
-                        help="Also run the Compaction and Bridge exercises (including disposable Git)")
+                        help="Also run Compaction, Bridge and skill installation exercises (including disposable Git)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     Portable.fixtures = args.fixtures
@@ -811,7 +846,7 @@ def main():
                    "permission init_preflight cite_review manual_refs edit_pause "
                    "review_draft modes_and_routes quote_edges contract_loss plain_context "
                    "old_workflow retain_checkpoint memory_safety retain_refusal proactive_route "
-                   "memory_default memory_manual memory_respects_edits "
+                   "memory_default memory_manual memory_respects_edits memory_audit "
                    "manual_tag owners readonly review_text legacy_paths "
                    "nested_quotes quote_citations missing_stage_review annotation".split())
     if args.companions:
@@ -820,6 +855,16 @@ def main():
         spec.loader.exec_module(suite)
         suite.Companions.fixtures = args.fixtures
         tests.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(suite.Companions))
+        required.update("working_topics working_integrity working_legacy working_budget "
+                        "working_evidence working_review working_hidden_authority working_scale "
+                        "working_coverage working_lookup working_guards working_pages "
+                        "working_transitions working_external".split())
+        skills_spec = importlib.util.spec_from_file_location("skills_tests", KIT / "evals/skills.py")
+        skills = importlib.util.module_from_spec(skills_spec)
+        skills_spec.loader.exec_module(skills)
+        tests.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(skills.Skills))
+        required.update("skills_install skills_protect skills_isolated skills_links skills_portable "
+                        "skills_interruption".split())
         required.update("shadow_cycles shadow_prior_and_conflict shadow_budget shadow_change "
                         "shadow_essentials shadow_decision_changes retain_misplaced "
                         "bridge_memory shadow_privacy shadow_markdown shadow_unknown shadow_stage "

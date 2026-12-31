@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Test Core, Compaction and Bridge
+      - name: Test Core, Compaction, Bridge and the skill suite
         run: python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json --companions
       - name: Check local documentation links and inputs
         run: python3 -IB scripts/links.py .

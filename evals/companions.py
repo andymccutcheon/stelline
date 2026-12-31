@@ -92,6 +92,391 @@ class Companions(unittest.TestCase):
         self.assertEqual(preview["summary"], saved["summary"])
         return preview
 
+    def focused(self):
+        self.core("init")
+        facts = ("Constraint [access]: Review only until Friday. No external release.",
+                 "Decision [old]: One proof permitted.",
+                 "Protect [old]: always", "Decision [spent]: One proof used; no repeats.",
+                 "Supersede [old]: spent", "Recall [spent]: printing",
+                 "Question [dissent]: The reviewer disagrees; ask the curator.",
+                 "Decision [print]: Use two decimals for the press.", "Recall [print]: printing",
+                 "Decision [rate]: Use pairs because birds double-count.", "Recall [rate]: display",
+                 "Needs [rate]: source,old", "Failure [source]: Use the corrected table.",
+                 "Recall [source]: research", "Needs [source]: legend",
+                 "Context [legend]: Read column B.", "Needs [legend]: rate",
+                 "Context [edit]: User correction: 38,400 pairs.", "Protect [edit]: always",
+                 "Context [temp]: Review the layout.")
+        self.pause("draft.md", "--auto", "--focus", "display",
+                   *(v for f in facts for v in ("--retain", f)))
+        return self.root / "STELLINE-HANDOFF.md"
+
+    def test_working_topics(self):
+        note = self.focused()
+        before = tree(self.base)
+        working = self.compact("preview", "--working")
+        self.assertEqual(working["topics"], ["display"])
+        counts = self.core("audit", "--brief")
+        self.assertEqual(counts["topic_count"], 3)
+        self.assertEqual(counts["protected_count"], 2)
+        self.assertNotIn("active", counts)
+        self.assertEqual(working["retained"], ["access", "spent", "dissent", "rate", "source", "legend", "edit"])
+        self.assertNotIn("One proof permitted", working["summary"])
+        self.assertNotIn("Supersede [", working["summary"])
+        self.assertEqual(working["excluded"]["print"], "recall: printing")
+        self.assertIn("One proof used; no repeats.", working["summary"])
+        self.assertIn("38,400 pairs.", working["summary"])
+        self.assertIn("One proof permitted.", note.read_text())
+        other = self.compact("preview", "--working", "--scope", "printing")
+        self.assertEqual(other["retained"], ["access", "spent", "dissent", "print", "edit"])
+        both = self.compact("preview", "--working", "--scope", "printing", "--include", "rate")
+        self.assertEqual(set(both["retained"]), set(working["retained"]) | {"print"})
+        history = self.call("compact", "history", "--id", "old")
+        self.assertEqual(history["effective"], "spent")
+        self.assertIn("- Decision [old]: One proof permitted.", history["rows"])
+        self.assertIn("- Supersede [old]: spent", history["rows"])
+        self.assertNotIn("two decimals", str(history))
+        full = self.compact("preview", "--essentials")
+        self.assertIn("print", full["retained"])
+        self.assertIn("legend", full["retained"])
+        self.assertIn("edit", full["retained"])
+        for flags in (("--scope", "unknown"), ("--include", "missing"), ("--omit", "edit"),
+                      ("--omit", "legend"), ("--evidence", "unverified.md"), ("--essentials",)):
+            self.compact("preview", "--working", *flags, code=2)
+        self.assertEqual(before, tree(self.base))
+
+    def test_working_integrity(self):
+        note = self.focused()
+        original = note.read_text()
+        for broken in (original.replace("One proof permitted.", "Rewritten history."),
+                       original.replace("- Protect [edit]: always\n", ""),
+                       original.replace("- Constraint [access]: Review only until Friday. No external release.\n", "")):
+            note.write_text(broken)
+            self.core("audit", code=2)
+            self.call("compact", "preview", "--working", code=2)
+            revision = self.core("handoff")["revision"]
+            self.core("handoff", "--auto", "--expect", revision, "--goal", "A", "--progress", "B",
+                      "--next", "C", "--file", "draft.md", code=2)
+            self.assertEqual(note.read_text(), broken)
+        note.write_text(original)
+        self.save("--working", "--pin", "temp")
+        self.assertTrue(self.compact("verify", "--working", "--pin", "temp")["matches"])
+        self.assertIn("Repeat --pin", str(self.compact("preview", "--working", code=1)["risks"]))
+        self.compact("preview", "--essentials", code=2)
+        self.pause("draft.md", "--retain", "Decision [updated]: Corrected the rate.",
+                   "--retain", "Supersede [rate]: updated")
+        new = self.save("--working", "--omit", "temp")
+        self.assertIn("updated", new["retained"])
+        self.assertIn("print", new["retained"])  # No focus on this checkpoint.
+        self.assertNotIn("rate", new["retained"])
+
+    def test_working_legacy(self):
+        self.retain()
+        original = self.note.read_text()
+        rev = self.core("handoff")["revision"]
+        self.assertEqual(self.core("audit", code=1)["retention"], "unsealed")
+        baseline = self.compact("preview", "--essentials")
+        self.assertTrue(baseline["review"])
+        held = self.compact("preview", "--working", code=1)
+        self.assertEqual(held["retained"], baseline["retained"])
+        self.assertIsNone(self.compact("preview", "--working", "--brief", code=1)["summary"])
+        self.core("handoff", "--expect", rev, "--seal", "--auto", code=2)
+        self.core("handoff", "--expect", rev, "--seal", "--next", "Changed", code=2)
+        self.core("handoff", "--expect", rev, "--auto", "--goal", "A", "--progress", "B",
+                  "--next", "C", "--blocker", "Await approval", "--file", "draft.md", code=2)
+        self.assertEqual(self.note.read_text(), original)
+        self.note.write_text(original.replace("- Constraint [privacy]: Keep “北” local.\n", ""))
+        self.core("handoff", "--seal", "--expect", rev, code=2)
+        self.assertEqual(self.compact("preview", "--working", code=1)["retention"], "unsealed")
+        self.note.write_text(original)
+        self.draft.write_text("Different.")
+        self.core("handoff", "--seal", "--expect", rev, code=2)
+        self.draft.write_text("# Draft\nThe rate is 3.\n")
+        self.core("handoff", "--seal", "--expect", rev)
+        self.assertEqual(self.core("audit")["retention"], "sealed")
+        sealed = self.note.read_text()
+        self.assertEqual(sealed.split("- Retention: ")[0], original.split("<!-- icm-snapshot:")[0])
+        self.assertEqual(sealed.split("<!-- /icm-checkpoint -->")[1],
+                         original.split("<!-- /icm-checkpoint -->")[1])
+        self.save("--working")
+        previous = self.shadow.read_bytes()
+        self.note.write_text(sealed.replace("Optional old log.", "Changed."))
+        self.compact("preview", "--working", code=2)
+        # A prior shadow still catches a rewrite if an older helper loses the seal.
+        self.note.write_text(original.replace("Optional old log.", "Changed."))
+        report = self.compact("preview", "--working", code=1)
+        self.assertIn("Earlier history", str(report["risks"]))
+        self.compact("save", "--working", "--expect", report["revision"], code=2)
+        self.assertEqual(self.shadow.read_bytes(), previous)
+
+    def test_working_budget(self):
+        self.focused()
+        normal = self.compact("preview", "--working")
+        brief = self.compact("preview", "--working", "--brief", "--window", "32768")
+        self.assertNotIn("excluded", brief)
+        self.assertEqual(brief["summary"], normal["summary"])
+        self.assertEqual(brief["bytes"], len(brief["summary"].encode()))
+        self.assertEqual(brief["status"], "ready")
+        self.compact("preview", "--working", "--available-tokens", str(normal["bytes"]))
+        for flag, value in (("--budget", normal["bytes"] - 1), ("--window", 4096), ("--available-tokens", 10)):
+            opts = ("--working", flag, str(value))
+            held = self.compact("preview", *opts, code=1)
+            self.assertEqual(held["status"], "overflow")
+            self.assertIn("Review only until Friday.", held["summary"])
+            self.assertEqual(held["retained"], normal["retained"])
+            diagnostic = self.compact("preview", *opts, "--brief", code=1)
+            self.assertIsNone(diagnostic["summary"])
+            self.assertEqual(diagnostic["status"], "overflow")
+            self.assertEqual(diagnostic["safeguard_count"], 3)
+            self.compact("save", *opts, "--expect", held["revision"], code=2)
+        self.assertFalse(self.shadow.exists())
+
+    def test_working_evidence(self):
+        self.focused()
+        for n in range(5):
+            (self.root / f"{n}.md").write_text(f"Proof {n}")
+        self.pause("draft.md", "--focus", "printing",
+                   *(v for n in range(5) for v in ("--file", f"{n}.md")))
+        flags = ("--working", "--evidence", "0.md")
+        clean = self.save(*flags)
+        self.assertEqual(clean["shown"], ["AGENTS.md", "STELLINE-HANDOFF.md", "0.md"])
+        self.assertIn("4.md", clean["referenced"])
+        (self.root / "4.md").write_text("Different.")
+        held = self.compact("verify", *flags, code=1)
+        self.assertEqual(held["status"], "hold")
+        self.assertIn("changed: 4.md", held["risks"])
+        self.assertIn("no repeats", held["summary"])
+        diagnostic = self.compact("preview", *flags, "--brief", code=1)
+        self.assertIsNone(diagnostic["summary"])
+        self.assertIn("no repeats", str(diagnostic["safeguards"]))
+        self.assertNotIn("Updated draft", str(diagnostic))
+        self.assertEqual(self.shadow.read_text(), clean["summary"])
+
+    def test_working_review(self):
+        self.focused()
+        before = tree(self.root)
+        rev = self.core("handoff")["revision"]
+        for fact in ("Recall [access]: printing", "Needs [access]: missing",
+                     "Protect [access]: sometimes", "Recall [missing]: printing",
+                     "Recall [rate]: another", "Needs [rate]: source,source"):
+            self.core("handoff", "--expect", rev, "--goal", "A", "--progress", "B",
+                      "--next", "C", "--retain", fact, code=2)
+        self.core("handoff", "--auto", "--expect", rev, "--goal", "A", "--progress", "B",
+                  "--next", "C", "--retain", "Recall [dissent]: printing", code=2)
+        self.assertEqual(tree(self.root), before)
+
+    def test_working_hidden_authority(self):
+        self.focused()
+        self.pause("draft.md", "--focus", "display",
+                   "--retain", "Context [choice]: The one-time budget is spent.",
+                   "--retain", "Decision [media]: Do not send the audio outside.",
+                   "--retain", "Recall [media]: audio")
+        held = self.compact("preview", "--working", code=1)
+        self.assertEqual(held["status"], "hold")
+        for key in ("choice", "media"):
+            self.assertIn(f"[{key}]", str(held["risks"]))
+        self.assertNotIn("one-time budget", held["summary"])
+        self.compact("save", "--working", "--expect", held["revision"], code=2)
+        preview = self.compact("preview", "--working", "--include", "media", "--pin", "choice")
+        self.assertIn("one-time budget", preview["summary"])
+        self.pause("draft.md", "--focus", "display", "--retain", "Protect [choice]: always",
+                   "--retain", "Protect [media]: always")
+        protected = self.compact("preview", "--working")
+        self.assertIn("one-time budget", protected["summary"])
+        self.assertIn("Do not send", protected["summary"])
+
+    def test_working_coverage(self):
+        self.focused()
+        self.pause("draft.md", "--focus", "display",
+                   "--retain", "Decision [other]: The prior approval applied to audio only.",
+                   "--retain", "Recall [other]: audio",
+                   "--retain", "Context [cap]: No paid calls.",
+                   "--retain", "Authority [cap]: restricted",
+                   "--retain", "Authority [spent]: spent")
+        held = self.compact("preview", "--working", code=1)
+        self.assertIn("[other]", str(held["risks"]))
+        rev = self.core("handoff")["revision"]
+        args = ("--expect", rev, "--goal", "A", "--progress", "B", "--next", "C",
+                "--focus", "display", "--file", "draft.md", "--retain")
+        for bad in ("Authority [rate]: granted", "Authority [cap]: pending", "Authority [missing]: revoked",
+                    "Covered [other]: missing", "Covered [other]: rate", "Covered [other]: other",
+                    "Covered [other]: edit", "Covered [dissent]: access", "Covered [spent]: access"):
+            self.core("handoff", *args, bad, code=2)
+        self.core("handoff", "--auto", *args, "Covered [other]: access,cap", code=2)
+        self.core("handoff", *args, "Covered [other]: access,cap")
+        focused = self.save("--working")
+        self.assertEqual(focused["covered"], {"other": ["access", "cap"]})
+        self.assertNotIn("prior approval", focused["summary"])
+        self.assertIn("No paid calls.", focused["summary"])
+        self.assertIn("- Authority [spent]: spent", focused["summary"])
+        self.assertEqual(self.core("audit")["authority"], {"cap": "restricted", "spent": "spent"})
+        self.assertIn("prior approval", self.compact("preview", "--working", "--scope", "audio")["summary"])
+        self.assertIn("other", self.call("compact", "preview", "--essentials")["retained"])
+        self.compact("preview", "--working", "--omit", "cap", code=2)
+        self.core("handoff", "--expect", self.core("handoff")["revision"], "--goal", "A",
+                  "--progress", "B", "--next", "C", "--retain", "Context [new]: Access revoked.",
+                  "--retain", "Supersede [cap]: new", code=2)
+        self.pause("draft.md", "--auto", "--focus", "display", "--retain", "Context [new]: Access revoked.",
+                   "--retain", "Authority [new]: revoked", "--retain", "Supersede [cap]: new")
+        changed = self.compact("preview", "--working", code=1)
+        self.assertIn("covering [other] changed", str(changed["risks"]))
+        self.assertEqual(self.core("audit", code=1)["outdated"], ["other"])
+        self.assertNotIn("cap", changed["retained"])
+        self.assertIn("new", changed["retained"])
+        self.assertIn("other", self.compact("preview", "--working", "--include", "other")["retained"])
+
+    def test_working_lookup(self):
+        self.focused()
+        for n in range(15):
+            (self.root / f"proof-{n}.md").write_text("Checked.")
+        self.pause("draft.md", "--retain", "Authority [spent]: spent",
+                   *(v for n in range(15) for v in ("--file", f"proof-{n}.md")))
+        before = tree(self.base)
+        def lookup(*flags, code=0):
+            return self.call("compact", "history", "--id", "old", *flags, code=code)
+        full = lookup()
+        brief = lookup("--brief")
+        current = lookup("--current")
+        self.assertEqual(brief["rows"], full["rows"])
+        self.assertEqual(brief["revision"], current["revision"])
+        self.assertEqual(current["effective"], "spent")
+        self.assertIn("Authority [spent]: spent", str(current["rows"]))
+        self.assertNotIn("One proof permitted", str(current))
+        self.assertNotIn("proof-14.md", str(brief))
+        self.assertNotIn("proof-14.md", str(current))
+        self.assertEqual(before, tree(self.base))
+        (self.root / "proof-14.md").unlink()
+        self.assertGreater(lookup("--current", code=1)["risk_count"], 0)
+
+    def test_working_transitions(self):
+        self.focused()
+        self.pause("draft.md", "--focus", "printing", "--retain", "Decision [replacement]: Audio rates.",
+                   "--retain", "Recall [replacement]: audio", "--retain", "Supersede [print]: replacement",
+                   "--retain", "Decision [ink]: Choose ink.", "--retain", "Recall [ink]: printing")
+        self.assertNotIn("replacement", self.compact("preview", "--working")["retained"])
+        self.assertIn("replacement", self.compact("preview", "--working", "--include", "print")["retained"])
+        # An unreviewed replacement cannot inherit a historical exception.
+        self.pause("draft.md", "--focus", "printing", "--retain", "Decision [final]: No paid export.",
+                   "--retain", "Supersede [replacement]: final")
+        self.assertIn("final", self.compact("preview", "--working")["retained"])
+        self.assertNotIn("audio", self.core("audit")["topics"])
+        self.compact("preview", "--working", "--scope", "audio", code=2)
+
+    def test_working_external(self):
+        self.core("init")
+        self.pause()
+        notes = self.root / "notes.md"
+        notes.write_text("- Constraint [rule]: Keep the proof local.\n"
+                         "- Decision [prior]: Earlier approval was limited to one draft.\n"
+                         "- Recall [prior]: archive\n- Covered [prior]: rule\n"
+                         "- Decision [unit]: Print pairs.\n- Recall [unit]: exhibit\n")
+        opts = ("--working", "--notes", notes.name, "--scope", "exhibit")
+        self.assertEqual(self.compact("preview", *opts, code=1)["retention"], "unsealed")
+        self.pause("draft.md", "--file", notes.name)
+        clean = self.compact("preview", *opts)
+        self.assertEqual(clean["retention"], "evidence")
+        self.assertEqual(clean["retained"], ["rule", "unit"])
+        notes.write_text(notes.read_text().replace("local", "outside"))
+        held = self.compact("preview", *opts, "--brief", code=1)
+        self.assertTrue(held["stale"])
+        self.assertIsNone(held["page_cursor"])
+        self.assertIsNone(held["summary"])
+
+    def test_working_guards(self):
+        self.focused()
+        self.pause("draft.md", "--retain", "Authority [spent]: spent")
+        before = tree(self.base)
+        held = self.compact("preview", "--working", "--budget", "80", "--brief", code=1)
+        self.assertEqual(held["safeguards"], [])
+        self.assertEqual(held["safeguard_count"], 3)
+        def page(cursor, size, code=0):
+            return self.call("compact", "guards", "--cursor", cursor, "--budget", size, code=code)
+        full = self.call("compact", "guards")
+        self.assertNotIn("Updated draft", str(full))
+        self.assertNotIn("two decimals", str(full))
+        self.assertEqual(full["total"], 3)
+        self.assertIn("no repeats.\n- Authority [spent]: spent", full["rows"][1])
+        self.assertIsNone(full["next"])
+        first = held["guard_cursor"]
+        page(first, 1, code=2)
+        rows, cursor = [], first
+        budget = max(len(row.encode()) + 1 for row in full["rows"])
+        while cursor:
+            chunk = page(cursor, budget)
+            self.assertEqual(chunk["start"], len(rows))
+            self.assertTrue(chunk["rows"])
+            self.assertLessEqual(chunk["bytes"], budget)
+            rows.extend(chunk["rows"])
+            cursor = chunk["next"]
+        self.assertEqual(full["rows"], rows)
+        self.assertEqual(before, tree(self.base))
+        later = page(first, budget)["next"]
+        self.assertTrue(later)
+        self.draft.write_text("Something changed.")
+        page(later, budget, code=2)
+        self.assertEqual(self.call("compact", "guards", code=1)["rows"], full["rows"])
+        self.draft.write_text("# Draft\nThe rate is 3.\n")
+        self.pause("draft.md", "--retain", "Constraint [extra]: No delivery.")
+        page(first, budget, code=2)
+        self.assertEqual(self.call("compact", "guards")["total"], 4)
+
+    def test_working_pages(self):
+        self.focused()
+        self.pause("draft.md", "--focus", "display", "--retain", "Authority [spent]: spent")
+        before = tree(self.base)
+        opts = ("--working", "--budget", "200")
+        full = self.compact("preview", "--working")
+        held = self.compact("preview", *opts, "--brief", code=1)
+        first = held["page_cursor"]
+        self.assertTrue(first)
+        chunk = self.compact("preview", *opts, "--page", "first")
+        self.assertEqual(chunk, self.compact("preview", *opts, "--page", first))
+        rows, count = [], 0
+        while True:
+            self.assertEqual(chunk["status"], "page")
+            self.assertNotIn("summary", chunk)
+            self.assertNotIn("revision", chunk)
+            self.assertEqual(chunk["start"], len(rows))
+            self.assertEqual(chunk["total_bytes"], full["bytes"])
+            self.assertLessEqual(chunk["bytes"], 200)
+            count += chunk["bytes"]
+            rows.extend(chunk["rows"])
+            if chunk["next"] is None:
+                break
+            chunk = self.compact("preview", *opts, "--page", chunk["next"])
+        self.assertEqual(count, full["bytes"])
+        self.assertEqual("\n".join(rows) + "\n", full["summary"])
+        self.assertTrue(any("no repeats.\n- Authority [spent]: spent" in x for x in rows))
+        self.compact("preview", *opts, "--page", first, "--scope", "printing", code=2)
+        self.compact("save", *opts, "--page", first, "--expect", full["revision"], code=2)
+        self.assertEqual(before, tree(self.base))
+        self.draft.write_text("Changed.")
+        self.compact("preview", *opts, "--page", first, code=2)
+        self.assertIsNone(self.compact("preview", *opts, "--brief", code=1)["page_cursor"])
+
+    def test_working_scale(self):
+        self.core("init")
+        self.pause()
+        note = self.root / "STELLINE-HANDOFF.md"
+        original = note.read_text()
+        rows = ["- Decision [first]: Start.", "- Protect [first]: always",
+                "- Decision [active]: Use the latest proof.", "- Recall [active]: display"]
+        last = "first"
+        for index in range(5000):
+            rows.extend([f"- Decision [v{index}]: Revision {index}.",
+                         f"- Supersede [{last}]: v{index}"])
+            last = f"v{index}"
+        note.write_text(original + "\n<!-- icm-retain -->\n" + "\n".join(rows) + "\n<!-- /icm-retain -->\n")
+        self.core("handoff", "--seal", "--expect", self.core("handoff")["revision"])
+        self.pause("draft.md", "--auto", "--focus", "display", "--retain", "Constraint [stop]: Do not ship.")
+        result = self.compact("preview", "--working", "--window", "8192")
+        self.assertEqual(result["retained"], ["active", "v4999", "stop"])
+        self.assertLess(result["bytes"], 1536)
+        self.assertIn("Revision 4999.", result["summary"])
+        self.assertIn("- Decision [first]: Start.", note.read_text())
+        rev = self.core("handoff")["revision"]
+        self.core("handoff", "--expect", rev, "--goal", "A", "--progress", "B", "--next", "C",
+                  "--retain", "Supersede [v4999]: first", code=2)
+
     def test_shadow_essentials(self):
         self.retain()
         self.pause("draft.md", "--blocker", "Await approval", "--retain",

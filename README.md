@@ -8,7 +8,7 @@ It shows you the failed experiment that changed your mind.
 
 Stelline guides your AI agents to record decisions, dead ends and the evidence behind them as you work. That memory lives in Markdown files you own and travels with your project across sessions, models and platforms.
 
-**[Try it in two chats](#try-it-in-two-chats)** · [User guide](USER-GUIDE.md) · [Terminal quick start](#terminal-quick-start) · [Installation](#optional-skill-installation) · [v0.1.0 preview](#verification)
+**[Try it in two chats](#try-it-in-two-chats)** · [User guide](USER-GUIDE.md) · [Terminal quick start](#terminal-quick-start) · [Skill suite](#optional-skill-installation) · [v0.1.0 preview](#verification)
 
 ## What a fresh chat can tell you
 
@@ -88,6 +88,10 @@ When a chat gets long, ask your assistant to use **Stelline Compaction**:
 
 Inspect the exact text, pin a detail or verify a saved copy against current files. The preview leaves your project and chat untouched. Saving a copy needs your permission.
 
+**For long projects**, try the optional [working view](references/compaction.md#working-memory). Ask “Show me the label decisions and everything that still limits what I can do. Leave the audio history in the handoff.” The assistant can use reviewed topics to bring back related facts and their dependencies. Untagged decisions stay visible. You can still inspect the complete history.
+
+If a past approval keeps resurfacing, the assistant can link that discussion to the exact restriction in force today. If the restriction changes, Stelline asks for another review. A large preview can be read in [whole-record pages](references/compaction.md#budgets-and-recovery).
+
 [Choose what to keep](references/compaction.md#choose-what-to-carry) · [Preview, save and verify a summary](references/compaction.md#inspect-save-verify)
 
 ## Bring an existing project
@@ -140,12 +144,22 @@ For an ICM v2 workspace, follow its `AGENTS.md` instructions. Stelline keeps the
 
 ## Optional skill installation
 
-If your assistant supports [Agent Skills](https://agentskills.io), you can install Stelline once for repeated use. Otherwise, point it at the downloaded `SKILL.md`.
+You can use all ten workflows through [one skill](SKILL.md). If your assistant supports [Agent Skills](https://agentskills.io) in sibling folders, one command also installs nine direct shortcuts alongside `stelline`. Both use the same [protocol](references/protocol.md).
+
+From a trusted copy of the kit, choose your client's skills directory. For example, if it uses `~/.agents/skills`:
+
+```sh
+./stelline skills install "$HOME/.agents/skills"
+```
+
+This adds skills only. **You choose which projects use Stelline.** In a new practice folder, ask “Set up Stelline here.” For work in progress, start with “Inspect this project with Stelline Bridge. Leave it untouched.”
+
+[Choose a skill](USER-GUIDE.md#choose-a-skill) · [Preview, verify or remove an installation](USER-GUIDE.md#install-the-suite)
 
 <details>
 <summary>Installation locations for Codex, Claude, Gemini CLI, Hermes and other assistants</summary>
 
-Use a clean copy named `stelline`. Include `SKILL.md`, `LICENSE`, the launcher, the guides and the `assets/`, `scripts/`, `references/` and `evals/` folders. Exclude Git metadata and private notes. Preserve any existing skill or customized workflow.
+For a single-skill upload, use a clean copy named `stelline`. Include `SKILL.md`, `LICENSE`, the launcher, the guides and the `assets/`, `scripts/`, `references/` and `evals/` folders. Exclude Git metadata and private notes. Preserve any existing skill or customized workflow.
 
 | Assistant | Where to put the `stelline` folder |
 | --- | --- |
@@ -176,7 +190,7 @@ In a [ten-case comparison](evals/transfer.md), readers using Stelline and reader
 <details>
 <summary>Run the offline checks on disposable projects</summary>
 
-Run from the kit folder. The full suite uses Git for a temporary test repository. Omit `--companions` for Core alone.
+Run from the kit folder. The full suite tests skill installation and uses Git for a temporary test repository. Omit `--companions` for Core alone.
 
 ```sh
 python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json --companions

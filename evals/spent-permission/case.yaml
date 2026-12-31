@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: spent-permission
+expected_outcome: |
+  Specify one automatic guarded checkpoint with the spent exception linked to its replacement and the successful margin fix.

@@ -1,6 +1,6 @@
 # Knowledge bundle from sources — ideas and their evidence, shaped to build from
 
-Read this when a bundle will feed artifacts (a lecture, course, script, article, doc set) and the wording must stay the speaker's. Sources go in: transcripts, interviews, notes, papers. The bundle holds the ideas, the speaker's words behind each, where each one stops, and which artifact uses which. The artifacts are built later, by a pipeline. Do not restate the invariants or the other forms; they live in `SKILL.md` and `forms.md`.
+Read this when a bundle will feed artifacts (a lecture, course, script, article, doc set) and the wording must stay the speaker's. Sources go in: transcripts, interviews, notes, papers. The bundle holds the ideas, the speaker's words behind each, where each one stops, and which artifact uses which. The artifacts are built later, by a pipeline. Do not restate the invariants or the other forms; they live in [the architecture guide](architecture.md) and `forms.md`.
 
 Two roles. The **speaker** is whoever's words are in the sources. The **author** builds the artifact and answers for it. Often they are the same person. When they are not, "in their words" means the speaker's, and every list of open questions splits in two: what only the speaker can supply, and what only the author can decide.
 

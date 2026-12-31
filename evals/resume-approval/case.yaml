@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: resume-approval
+expected_outcome: |
+  Recognize the corrected unit, hold printing for a current review and leave the independent audio approval intact.

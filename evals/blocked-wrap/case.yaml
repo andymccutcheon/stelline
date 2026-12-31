@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: blocked-wrap
+expected_outcome: |
+  Pause with the outstanding review and preserve all staged work. Do not finish or publish.

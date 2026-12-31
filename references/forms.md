@@ -1,6 +1,6 @@
 # The forms
 
-Each form is a recipe over the three primitives in SKILL.md: sequence, shelf, catalog. What changes is the repeating unit and what the structure optimizes for. All of them are drawn from production workspaces, not theory. The table that picks one lives in SKILL.md (Build mode, step 2).
+Each form combines three primitives: sequence, shelf and catalog. Choose a form based on the repeating unit and the purpose of the structure. See the [selection table](architecture.md#build-mode) in the architecture guide.
 
 Contents: 1 Pipeline · 2 Record library · 3 Knowledge bundle · 4 Context map · 5 System map
 

@@ -40,8 +40,10 @@ SECRET = re.compile(
 # else in the surrounding note or a transcript is harvested automatically.
 RETAIN_MARKER = re.compile(r"<!--\s*/?\s*icm-retain", re.I)
 RETAIN_BEGIN, RETAIN_END = "<!-- icm-retain -->", "<!-- /icm-retain -->"
-ITEM = re.compile(r"- (Decision|Constraint|Failure|Question|Context|Supersede) "
-                  r"\[([a-zA-Z0-9_.-]{1,64})\]: (.+)")
+ID = r"[a-zA-Z0-9_.-]{1,64}"
+ITEM = re.compile(r"- (Decision|Constraint|Failure|Question|Context|Supersede|Recall|Protect|Needs|Authority|Covered) "
+                  rf"\[({ID})\]: (.+)")
+AUTHORITY = {"restricted", "pending", "spent", "expired", "revoked"}
 
 
 def require(condition, message):
@@ -227,7 +229,7 @@ def initialize(root, adopt, *, default_home=HOME, memory=None):
              "Automatic: maintain this handoff's checkpoint and durable facts without waiting for prompts or user curation.\n"
              "Record decisions even when no project files change. Update at safe breaks after permission changes, costly failures,\n"
              "blockers or milestones, before context gets crowded and at pause. Skip unchanged work.\n"
-             "Use `handoff --auto` for automatic saves with the Stelline helper.\n"
+             "With a trusted Stelline kit, run `./stelline audit` on restart and use `handoff --auto` for automatic saves.\n"
              "Manual: update only on request. In either mode, obey stricter rules. For read-only instructions or preview requests, write nothing.\n"
              "Keep goal, verified progress, blockers, next step and evidence. Preserve exact restrictions, scope, expiry,\n"
              "spent permissions, decisions and reasons, failures and open questions. Follow Supersede links by ID.\n"
@@ -283,40 +285,117 @@ def retention_block(prefix, suffix):
     return part.partition(RETAIN_BEGIN)[2].partition(RETAIN_END)[0]
 
 
-def facts(source):
-    records, retired = {}, {}
-    for line in source.splitlines():
-        if not line.strip() or line.startswith("# "):
-            continue
-        m = ITEM.fullmatch(line)
-        require(m, "Use typed retention bullets; unclassified text needs review")
-        kind, key, value = m.groups()
-        require(plain(safe_text(value)) == value, "Use exact single-line wording")
-        if kind == "Supersede":
-            require(key not in retired and key != value, "Conflicting supersession")
-            retired[key] = value
-        else:
-            require(key not in records, "Duplicate fact ID; resolve the conflict")
-            records[key] = (kind, line)
-    require(len(records) <= 500, "Narrow the session notes")
-    for key, new in retired.items():
-        require(key in records and new in records and records[key][0] == records[new][0],
-                "Supersession needs both the original and a replacement of the same kind")
-        visited = set()
-        while key in retired:
-            require(key not in visited, "Supersession cycle")
-            visited.add(key)
-            key = retired[key]
-    return records, retired
+def identifiers(value):
+    keys = value.split(",")
+    require(all(re.fullmatch(ID, k) for k in keys) and len(set(keys)) == len(keys),
+            "Use distinct comma-separated IDs without spaces")
+    return keys
+
+
+class Memory:
+    """One bounded Markdown source. Validate once, resolve even long chains iteratively."""
+
+    def __init__(self, source):
+        self.rows = []
+        self.records, self.retired = {}, {}
+        self.recall, self.needs, protect = {}, {}, set()
+        self.authority, self.covered = {}, {}
+        for line in source.splitlines():
+            if not line.strip() or line.startswith("# "):
+                continue
+            m = ITEM.fullmatch(line)
+            require(m, "Use typed retention bullets; unclassified text needs review")
+            kind, key, value = m.groups()
+            safe_text(line)
+            require(plain(value) == value, "Use exact single-line wording")
+            self.rows.append(line)
+            if kind == "Supersede":
+                require(key not in self.retired and key != value, "Conflicting supersession")
+                self.retired[key] = value
+            elif kind == "Protect":
+                require(key not in protect and value == "always", "Use Protect [id]: always once")
+                protect.add(key)
+            elif kind == "Authority":
+                require(key not in self.authority and value in AUTHORITY,
+                        "Authority requires one restrictive state, never a grant")
+                self.authority[key] = value
+            elif kind in ("Recall", "Needs", "Covered"):
+                target = {"Recall": self.recall, "Needs": self.needs, "Covered": self.covered}[kind]
+                require(key not in target, "Duplicate memory directive")
+                target[key] = identifiers(value)
+            else:
+                require(key not in self.records, "Duplicate fact ID; resolve the conflict")
+                self.records[key] = (kind, line)
+
+        # The document size guard bounds storage. Resolve each edge once instead
+        # of repeatedly traversing the remaining suffix of a long chain.
+        for key, new in self.retired.items():
+            require(key in self.records and new in self.records and
+                    self.records[key][0] == self.records[new][0],
+                    "Supersession needs both the original and a replacement of the same kind")
+        self.current = {k: k for k in self.records if k not in self.retired}
+        for key in self.retired:
+            visited = set()
+            while key not in self.current:
+                require(key not in visited, "Supersession cycle")
+                visited.add(key)
+                key = self.retired[key]
+            for old in visited:
+                self.current[old] = self.current[key]
+
+        require((protect | self.authority.keys() | self.recall.keys() | self.needs.keys()) <= self.records.keys(),
+                "Memory directive refers to an unknown fact")
+        require(all(k in self.records for targets in self.needs.values() for k in targets),
+                "Missing required fact")
+        require(all(self.records[k][0] != "Constraint" for k in self.recall),
+                "Constraints cannot be deferred")
+        # Neither a replacement nor an old historical approval grants permission.
+        # Status is specific to that exact row. A successor must declare its own.
+        require(all(self.current[k] in self.authority for k in self.authority),
+                "Restate the restrictive Authority state on the effective replacement")
+        self.protected = {self.current[k] for k in protect | self.authority.keys()}
+        self.guards = self.protected | {k for k, (kind, _) in self.records.items()
+                                        if kind == "Constraint" and k not in self.retired}
+        for key, targets in self.covered.items():
+            require(key in self.recall and key not in self.authority,
+                    "Covered requires a topical fact without its own Authority state")
+            require(all(k != key and k in self.records and
+                        (self.records[k][0] == "Constraint" or k in self.authority) for k in targets),
+                    "Covered must cite a different Constraint or Authority fact")
+        # Never silently transfer a coverage judgment to a different rule.
+        self.outdated = {k for k, targets in self.covered.items()
+                         if k not in self.retired and any(t in self.retired for t in targets)}
+        self.topics = {topic for k, labels in self.recall.items() if k not in self.retired for topic in labels}
+
+    def expand(self, keys):
+        """Dependencies point at effective facts, never at old permissions."""
+        pending = [self.current[k] for k in keys]
+        seen = set()
+        while pending:
+            key = pending.pop()
+            if key not in seen:
+                seen.add(key)
+                pending.extend(self.current[k] for k in self.needs.get(key, ()))
+        return seen
+
+
+def checked_retention(body, source):
+    memory = Memory(source)
+    stamps = [line for line in body.splitlines() if line.startswith("- Retention:")]
+    if stamps:
+        require(stamps == ["- Retention: " + digest(source.encode())],
+                "Retention changed outside the checkpoint; restore or reconcile before continuing")
+    memory.integrity = "sealed" if stamps else "unsealed" if memory.records else "empty"
+    return memory
 
 
 def append_facts(prefix, suffix, additions):
     """Add typed lines outside the replaceable checkpoint, without editing old facts."""
-    lines = "".join("- " + item + "\n" for item in additions)
+    lines = "".join("- " + safe_text(item) + "\n" for item in additions)
     require(all(item.splitlines() == [item] and ITEM.fullmatch("- " + item) for item in additions),
             "Use one typed fact per --retain, e.g. 'Decision [unit]: Use pairs.'")
     current = retention_block(prefix, suffix)
-    facts(current + "\n" + lines)
+    Memory(current + "\n" + lines)
     if RETAIN_BEGIN not in prefix and RETAIN_BEGIN not in suffix:
         gap = "\n" if suffix.endswith("\n") else "\n\n"
         return prefix, suffix + gap + RETAIN_BEGIN + "\n" + lines + RETAIN_END + "\n"
@@ -416,16 +495,83 @@ def checkpoint(root):
     return home, text, prefix, suffix, info
 
 
+def audit(root, *, brief=False):
+    """Read structural evidence only. A consistent record can still describe blocked work."""
+    _, text, prefix, suffix, info = checkpoint(root)
+    body = split_note(text)[1]
+    require(not RETAIN_MARKER.search(body), "Put retained notes outside the checkpoint")
+    memory = checked_retention(body, retention_block(prefix, suffix))
+    records, retired = memory.records, memory.retired
+    evidence = info["files"][2:]
+    missing = []
+    for name in evidence:
+        try:
+            if not local(root, name).stat().st_size:
+                missing.append(name)
+        except (ValueError, OSError):
+            missing.append(name)
+    flags = []
+    if info["status"] not in ("finished", "paused", "blocked"):
+        flags.append("Checkpoint is " + info["status"])
+    if info["memory"] == "review":
+        flags.append("Ambiguous memory setting")
+    if info["drafts"]:
+        flags.append("Unresolved draft")
+    if not evidence:
+        flags.append("No supporting files selected")
+    if missing or info["changed"] or info["unchecked"]:
+        flags.append("Review the affected evidence")
+    if memory.integrity == "unsealed":
+        flags.append("Unsealed facts; compare with a trusted original before establishing a baseline")
+    if memory.outdated - memory.guards:
+        flags.append("A cited restriction changed; review historical coverage")
+    authority = {k: v for k, v in memory.authority.items() if k not in retired}
+    result = dict(info, ok=not flags, risks=flags, missing=missing, retention=memory.integrity,
+                  scope="Declared evidence and inline facts only. "
+                  "Check meanings, approvals and external records separately.")
+    if brief:
+        result.update(active_count=len(records) - len(retired), superseded_count=len(retired),
+                      authority_count=len(authority), guard_count=len(memory.guards),
+                      outdated_count=len(memory.outdated - memory.guards),
+                      topic_count=len(memory.topics), protected_count=len(memory.protected))
+        for key in ("files", "changed", "unchecked", "tracked", "missing"):
+            result[key + "_count"] = len(result.pop(key))
+    else:
+        result.update(topics=sorted(memory.topics), protected=sorted(memory.protected),
+                      authority=authority, guards=sorted(memory.guards),
+                      covered={k: v for k, v in memory.covered.items() if k not in retired},
+                      outdated=sorted(memory.outdated - memory.guards),
+                      active={k: v[0] for k, v in records.items() if k not in retired},
+                      superseded=retired)
+    safe_text(json.dumps(result, ensure_ascii=False))
+    return result
+
+
 def handoff(root, args, *, retain=(), automatic=False):
     home, text, prefix, suffix, info = checkpoint(root)
     body = split_note(text)[1]
+    if getattr(args, "seal", False):
+        require(not any((automatic, retain, args.file, args.finish, args.by, args.goal,
+                         args.progress, args.next, args.blocker, args.resolved, args.focus)),
+                "Seal only reviewed legacy facts, separately from changes")
+        require(args.expect == info["revision"] and sealed_checkpoint(body) and
+                not info["drafts"] and not info["unchecked"] and not info["changed"] and
+                len(info["files"]) > 2 and info["memory"] != "review",
+                "Review the current checkpoint, evidence and revision before sealing")
+        source = retention_block(prefix, suffix)
+        require(not RETAIN_MARKER.search(body) and checked_retention(body, source).integrity == "unsealed",
+                "Expected unsealed inline facts")
+        note = sealed_checkpoint(body) + "\n- Retention: " + digest(source.encode())
+        require(text.count(body) == 1 and checkpoint(root)[-1] == info,
+                "Ambiguous or changed checkpoint; review again")
+        new = text.replace(body, note + "\n<!-- icm-snapshot:" + digest(note.encode()) + " -->", 1)
+        replace(home, text, new)
+        return checkpoint(root)[-1]
     if automatic:
         require(info["memory"] == "automatic", "Automatic memory is not enabled for this route")
         require(args.expect and not args.finish and not info["drafts"],
                 "Automatic updates need a revision, no pending drafts and cannot finish work")
         require(body == STARTER or sealed_checkpoint(body), "Reconcile manual checkpoint edits first")
-        if not retain:
-            facts(retention_block(prefix, suffix))
     names = []
     for key in args.file:
         path = local(root, key)
@@ -442,12 +588,20 @@ def handoff(root, args, *, retain=(), automatic=False):
     selected = token(revision, refs, kinds) if refs else revision
     if args.expect is None:
         require(not any((args.goal, args.progress, args.next, args.blocker, args.resolved,
-                         args.by, args.finish, retain)), "Saving requires --expect REVISION")
+                          args.by, args.finish, retain, getattr(args, "focus", None))),
+                "Saving requires --expect REVISION")
         if refs:
             info.update(revision=selected, reviewing=refs)
         return info
 
     require(not RETAIN_MARKER.search(body), "Put retained notes outside the checkpoint before saving")
+    prior = checked_retention(body, retention_block(prefix, suffix))
+    if automatic:
+        require(prior.integrity != "unsealed", "Compare legacy facts before an explicit baseline seal")
+        for item in retain:
+            match = ITEM.fullmatch("- " + item)
+            require(not (match and match[1] in ("Recall", "Covered") and match[2] in prior.records),
+                    "Review existing facts explicitly before narrowing their disclosure")
     # A pause can introduce new files. An attestation must cover the same
     # file bytes the reader selected BEFORE performing the review.
     attesting = args.finish or args.by or args.resolved
@@ -480,14 +634,19 @@ def handoff(root, args, *, retain=(), automatic=False):
     for key, sha in refs.items():
         tag = " (stage)" if key in stages else ""
         lines.append(f"- Evidence: `{key}` {sha}{tag}")
-    note = "\n".join(lines)
-    if automatic:
-        safe_text(note)
-        for item in retain:
-            safe_text(item)
     if retain:
         require(not info["drafts"], "Reconcile pending handoff drafts before retaining facts")
         prefix, suffix = append_facts(prefix, suffix, retain)
+    source = retention_block(prefix, suffix)
+    if source:
+        lines.append("- Retention: " + digest(source.encode()))
+    focus = getattr(args, "focus", None)
+    if focus:
+        require(set(identifiers(focus)) <= Memory(source).topics, "Unknown focus topic")
+        lines.append("- Focus: " + focus)
+    note = "\n".join(lines)
+    if automatic:
+        safe_text(note)
     new = f"{prefix}{BEGIN}\n{note}\n<!-- icm-snapshot:{digest(note.encode())} -->\n{END}{suffix}"
     require(checkpoint(root)[-1]["revision"] == revision and refs == snapshot(root, names),
             "Concurrent change; read again")
@@ -655,7 +814,13 @@ def main(*, default_home=HOME):
                       help="Guard an assistant-initiated update against the project's memory setting")
     save.add_argument("--retain", action="append", default=[], metavar="FACT",
                       help="Append a typed line with this checkpoint, e.g. 'Constraint [print]: No printing.'")
+    save.add_argument("--focus", metavar="TOPICS",
+                      help="Current working topics, comma-separated; omit to reset to broad coverage")
+    save.add_argument("--seal", action="store_true",
+                      help="Bind reviewed legacy inline facts to an existing checkpoint; requires --expect")
     save.add_argument("--finish", action="store_true")
+    inspect = sub.add_parser("audit", help="Check recorded evidence and inline facts without writing")
+    inspect.add_argument("--brief", action="store_true", help="Return counts instead of ID and path lists")
     pack = sub.add_parser("pack", help="List the declared files in reading order")
     check = sub.add_parser("check", help="Inspect a stage or record a review against a revision")
     check.add_argument("--record", choices=["pass", "fail"])
@@ -676,12 +841,14 @@ def main(*, default_home=HOME):
             result = initialize(root, args.adopt, default_home=default_home, memory=args.memory)
         elif args.verb == "handoff":
             result = handoff(root, args, retain=args.retain, automatic=args.auto)
+        elif args.verb == "audit":
+            result = audit(root, brief=args.brief)
         elif args.verb == "check":
             result = review(root, args)
         else:
             result = pack_files(root, args)
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(args.verb == "check" and result["status"] != "current")
+    return int(result.get("ok") is False or (args.verb == "check" and result["status"] != "current"))
 
 
 def cli(*, default_home=HOME):

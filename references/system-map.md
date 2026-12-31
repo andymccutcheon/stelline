@@ -2,7 +2,7 @@
 
 Read this when the repeating unit is **a folder someone will change**: a repo, a markdown vault, or a mix. The deliverable is not a run and not a company chart. It is a walkable graph: what the nouns are, how they move, and what else moves if you touch one.
 
-Do not restate the invariants or the other forms. Those live in `SKILL.md` and `forms.md`.
+Do not restate the invariants or the other forms. Those live in [the architecture guide](architecture.md) and `forms.md`.
 
 ## When to use it
 

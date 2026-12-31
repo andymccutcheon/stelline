@@ -1,11 +1,13 @@
 #!/bin/sh
 # Keep the working directory so that project and evidence paths stay relative to the caller.
 case "${1-}" in
-    compact|bridge) tool=$1; shift ;;
+    compact|bridge|skills) tool=$1; shift ;;
     -h|--help|'')
         printf '%s\n' 'Stelline — portable project continuity' '' \
             'Usage: stelline COMMAND [arguments]' \
             '  init, handoff, pack, check    Stelline Core' \
+            '  audit                        Read-only project memory checks' \
+            '  skills                       List, install or verify the ten skills' \
             '  compact                      Stelline Compaction: preview, save, verify' \
             '  bridge                       Stelline Bridge: inspect, rehearse, adopt, undo' \
             '' 'Use stelline COMMAND --help for details.'

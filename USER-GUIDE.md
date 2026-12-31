@@ -16,6 +16,7 @@ Stelline uses **Interpretable Context Methodology (ICM)**. You leave enough info
 
 | What you want to do | Start here |
 |---|---|
+| Install the suite or find a shortcut | [Choose a skill](#choose-a-skill) |
 | Pick up a task in a new chat | [Use Stelline Core](#use-stelline-core) |
 | Try Stelline on a project already in progress | [Start with Bridge](#start-with-bridge) |
 | Keep decisions current between pauses | [Maintain the handoff during work](#keep-memory-current-as-you-work) |
@@ -25,6 +26,52 @@ Stelline uses **Interpretable Context Methodology (ICM)**. You leave enough info
 **Keep the kit and your project separate.** The `stelline` folder contains this guide, [SKILL.md](SKILL.md) and the tools. Your project folder holds your work. Give your assistant access to both and tell it which folder to work in. You can use the kit without installing it.
 
 You can paste the prompts below into a chat or manage the files yourself in a text editor. The [optional Python tools](references/continuity.md#optional-single-file-helper) can flag changed files and conflicting saves.
+
+## Choose a skill
+
+Start with **Stelline** if you’re unsure. Say what you want to do. On clients that support skill shortcuts, you can also use the names below directly. A slash is shorthand in this guide; some clients use a picker, a different prefix or plain language.
+
+| Skill | Example request |
+| --- | --- |
+| `/stelline` | “Help me choose how to continue this project.” |
+| `/stelline-init` | “Set up project memory in this new folder.” |
+| `/stelline-start` | “What changed since yesterday? Give me the next safe step.” |
+| `/stelline-memory` | “Remember why we switched to nesting pairs.” |
+| `/stelline-pause` | “Save where we are and stop. Leave Git alone.” |
+| `/stelline-compact` | “Preview what the next chat will see, including what you left out.” |
+| `/stelline-bridge` | “Show me how this existing project could use Stelline. Inspect only.” |
+| `/stelline-audit` | “Which decisions conflict, and which files have changed? No edits.” |
+| `/stelline-wrap` | “Check the work and close the session. Keep pending approvals open.” |
+| `/stelline-architect` | “Organize our recurring exhibit reviews into stages.” |
+
+For everyday work, set up a new project once. Start the next chat in the same folder. If your assistant doesn't read the project instructions automatically, ask it to read `AGENTS.md`. Recording decisions is automatic by default when the assistant follows the instructions. You can correct or pause memory without learning any commands.
+
+**Pause or wrap?** Pause saves your place. Wrap also checks whether the work is ready to finish. Unresolved work stays open. Neither authorizes a commit or push. The [audit](references/continuity.md#read-only-audit) checks saved evidence without changing it. The assistant still needs to read the evidence and judge whether the claims agree.
+
+## Install the suite
+
+Skip installation if you want to use the [two-chat exercise](#use-stelline-core) directly. A client that accepts only one skill, or isolates each skill from its neighbors, can use the complete `stelline` folder with its single `SKILL.md`. The main skill opens the same short instructions as the shortcuts. Keep `assets/skills/` with the kit.
+
+For a client that reads sibling skill folders, use macOS or Linux with Python 3.9 or newer. Run from the trusted source folder, separate from the destination. Choose the **directory that holds skills**, without adding `stelline` to the end. The example uses `~/.agents/skills`; use [your client’s location](README.md#optional-skill-installation) if different. Its parent must already exist. Use a direct path without symlinks.
+
+```sh
+./stelline skills list
+skills="$HOME/.agents/skills"
+./stelline skills install "$skills" --dry-run
+```
+
+Review the ten names. The preview checks the destination and writes nothing. When ready:
+
+```sh
+./stelline skills install "$skills"
+./stelline skills verify "$skills"
+```
+
+The installer creates `stelline` with the shared tools, references and templates, plus nine `stelline-*` siblings. It copies only the [listed resources](scripts/skills.py) and the MIT license. Keep those ten folders together. It leaves other skills, including ICM, alone. Installation doesn't initialize any project, register host commands, install hooks, watch chats or start a new session.
+
+**Check discovery.** Refresh your client's skill list or open a fresh chat. Ask for Stelline by name in a disposable folder, then try a read-only audit. Run `verify` from a separate trusted copy so it can detect changes to the installed kit itself. Only the client can confirm discovery. If it cannot read sibling resources, use the main skill.
+
+**Existing copy or interrupted install?** An identical installation returns `unchanged`. A partial suite, an extra or edited file inside a managed folder, or a name collision stops installation. Inspect the affected folders and preserve customizations. Try a clean destination before switching. To upgrade or remove the suite, move only the Stelline folders you installed to a private backup outside skill discovery. Install a new copy if desired, verify it and try a practice project before retiring the backup. Your project files stay where they are.
 
 ## Use Stelline Core
 
@@ -147,6 +194,28 @@ A busy writer, a changed source, an unverified manual checkpoint or too little s
 
 [Compaction commands, examples and limits](references/compaction.md)
 
+### Working on one part of a large project
+
+Try “Preview what I need to resume the label work. Show me the audio decisions separately.” The optional **working view** keeps restrictions, protected facts, unclassified decisions, failures and questions, and the topics relevant to the task. Reviewed facts belonging only to other topics stay in the original file.
+
+```sh
+./stelline audit "$work" --brief
+./stelline compact preview "$work" --working --brief
+```
+
+Use the full report without `--brief` to see the reasons for exclusions and any problems. A hold or overflow means the brief contains **no usable summary**. If size is the only issue, `page_cursor` lets the assistant read the same preview in smaller pieces. It must follow every page and check the original files. When evidence changes, start over.
+
+You can also ask “Which restrictions still apply?” or “What replaced our old decision about `unit`?” These lookups still check the evidence. They return only the requested part of the record:
+
+```sh
+./stelline compact guards "$work"
+./stelline compact history "$work" --id unit --current
+```
+
+For the earlier wording as well, use `--brief` instead of `--current`. A recorded approval never gives an assistant new permission to act.
+
+To introduce topics, follow the [working memory example](references/compaction.md#working-memory). On an existing project, try a disposable copy first. A working preview alone never changes your note. If the audit says `unsealed`, [compare the older note with a trusted copy](references/compaction.md#compatibility) before establishing a baseline.
+
 ## Start with Bridge
 
 If the exhibit folder already has drafts, instructions or a note like `HANDOFF.md`, start here **before setting up Core**.
@@ -158,7 +227,7 @@ Choose how far to go. You can stop after any step.
 1. **Inspect.** Confirm which note people actually update. If two notes disagree, settle that with the people using them before changing either.
 2. **Try an overlay.** Ask for a reading guide in a private folder outside the project. Give a fresh chat `OVERLAY.md` and the original project. Can it spot the unit error and the pending review? If this works, keep the original workflow. To leave, stop using the overlay.
 3. **Rehearse.** Ask Bridge to reuse the existing `HANDOFF.md` in a separate copy of the selected files. Compare `before/` with `trial/` and read `PLAN.md`. Check the proposed changes, who will be able to read new files, and how to undo the changes. The original project stays untouched.
-4. **Consider moves only if needed.** For example, moving `label.md` to `proof/label.md` may affect a README link or a print job. Bridge can repair simple Markdown links. Check scripts, scheduled jobs and other projects separately. A larger [restructure](SKILL.md#restructure-mode) needs a reviewed map of every affected path.
+4. **Consider moves only if needed.** For example, moving `label.md` to `proof/label.md` may affect a README link or a print job. Bridge can repair simple Markdown links. Check scripts, scheduled jobs and other projects separately. A larger [restructure](references/architecture.md#restructure-mode) needs a reviewed map of every affected path.
 5. **Apply only the plan you approve.** Save open files, pause other writers and back up the full project, including local edits and new files. Keep the private rehearsal folder for recovery. If anything changed since rehearsal, review a fresh plan. After applying, repeat the walk test and the project's usual checks.
 
 **To leave after adoption**, preview `rollback`. Approve the reversal only if it preserves later edits, such as the corrected unit. Afterward, run `check`. A completed rollback can show differences because it kept your corrections. If a new file prevents Bridge from checking links, keep both the file and the rehearsal folder while you review its use.
@@ -214,6 +283,7 @@ From the `stelline` folder on macOS or Linux, run `./stelline --help` to see the
 | Task | Where to look |
 |---|---|
 | Set up a project, list the files to read, save a handoff or record a review | [Core: `init`, `pack`, `handoff`, `check`](references/continuity.md#optional-single-file-helper) |
+| Check evidence and retained facts without writing | [Read-only audit](references/continuity.md#read-only-audit) |
 | Preview, save and verify a summary | [Compaction commands](references/compaction.md#inspect-save-verify) |
 | Practice migration and rollback from start to finish | [Disposable exercise](evals/companions.md) |
 | Check links, draw a map, build an index or verify quotes | [Utilities in the kit](README.md#whats-inside) |

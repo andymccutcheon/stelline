@@ -14,6 +14,12 @@ Run `python3 -IB evals/verify.py --fixtures evals/fixtures --strict --json --com
 
 The checks include the `./stelline` launcher, ten successive shadow updates and relocation, a changed upstream claim, an approval race, competing owners, a real unstaged edit, path rewrites, later edits, a process killed during adoption, and recovery. Additional regressions cover the full reverse reference scan, links to unselected files, parent permissions before a write, simultaneous Core and Compaction saves, new binary files during rollback, spaced handoff names, planned access modes and `check` after rollback. Rollback checks also cover handwritten evidence, incoming links to temporary handoffs and inherited directory permissions. The [practice run](companions.md) lets you inspect the actual before and after files. These are controlled checks. The earlier reader results below apply to Core only.
 
+## Test the skill suite
+
+The combined runner also executes [the installation tests](skills.py). They build disposable skill directories, check each name and reference, move the installation, run its tools, and exercise preflight refusals, conflicting names, edits, interrupted writes and unrelated skills. The installer uses an explicit resource list. When adding a runtime dependency, update that list and check the installed copy from a different working directory.
+
+In a source checkout, the `resume-approval`, `spent-permission` and `blocked-wrap` folders here contain fictional reader prompts and grading criteria. Give a fresh reader the prompt, its specialist and the shared protocol. Keep the grading criteria separate. Check that the answer distinguishes a corrected draft from an outstanding review, supersedes a used permission explicitly, and leaves unrelated staged work alone. The offline runner tests file behavior. It does not measure whether a specific client loads the correct skill or whether an assistant follows it across a long session.
+
 ## Check proactive memory maintenance
 
 The offline suite exercises automatic and manual routes, guarded `handoff --auto` saves, a standalone checkpoint with `--retain`, refused or conflicting writes, preservation of older routes, essential previews, misplaced retention blocks and a three-cycle restart. It does not run a language model. Use this separate exercise to check how an assistant interprets the instructions.
@@ -45,6 +51,14 @@ The offline suite exercises automatic and manual routes, guarded `handoff --auto
 The [museum fixture](fixtures/museum/) is for the separate, automated [stage exercise](../references/continuity.md#optional-checked-stages). It contains example artifacts, **not** blank starters.
 
 ## What has actually been measured
+
+### Working-memory benchmark
+
+Run `python3 -IB evals/working.py --samples 20 --cycles 100` from the kit. This offline benchmark generates 225, 500 and 5,000 fictional records in temporary directories. It compares essentials with the same focused task as unrelated work grows. It checks topic switches, exact required IDs, historical lookup, the 8K window target and repeated guarded checkpoint/preview/save/verify cycles. Latency includes a local Python process and validation, not a model request.
+
+The fixture deliberately marks unrelated records safe to defer. Every other gallery decision mentions historical approval and cites the corresponding room's release restriction. The benchmark checks these references, narrow lookup and exact retained IDs. A 75% minimum byte reduction and at most 10% increase in working bytes from 500 to 5,000 records are regression gates for that workload, not claims about unclassified projects. No model interprets prose or chooses labels in this test. Test different choices and fresh readers before claiming semantic recall or end-to-end cost savings.
+
+The companion tests additionally exercise restrictive state changes, expired coverage, unsealed history, whole-record paging, evidence drift and the difference between a lineage and its effective record. In a source checkout, `node --test adapters/opencode/test.mjs` exercises the optional adapter against real helpers with simulated events. It does not run a provider or compact a live session.
 
 **The real-world outcome gate is open.** The [held-out transfer exercise](transfer.md) used a separate ten paired cases with actual changed files, including one unstaged Python edit and one out-of-scope heading. Both formats scored 10/10 with 41 reads each. The helper detected every in-scope change. This is a controlled exercise, not a field trial or evidence of faster delivery.
 

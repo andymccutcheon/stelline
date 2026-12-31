@@ -41,6 +41,10 @@ Check **â€œWhat could the next reader get wrong if the conversation ended now?â€
 
 **Optional curation:** honor explicit corrections and exclusions before making your own selection. Preserve the owner's prose and saved facts. Add replacements by ID only for a clear revision; flag conflicts instead of silently overriding a user correction. Keep a user-requested detail in the next preview with `--pin` if it is optional context. Do not wait for the owner to pick items. Never include secrets, raw logs or whole conversations.
 
+**Long projects:** when the project opts into [working memory](compaction.md#working-memory), maintain topic and dependency labels on new facts in the same guarded save. Carry restrictions as constraints or permanently protected facts. Verify the topic at each save and resume; omit the focus if uncertain. New helper saves seal the inline retention block with the checkpoint. Restore or reconcile outside edits before proceeding.
+
+An audit with `retention: unsealed` means the helper has no baseline for existing inline facts. Review the [legacy baseline procedure](compaction.md#compatibility) before any automatic maintenance. Sealing requires explicit permission. Never accept an older approval as evidence of present authority.
+
 Use one writer. Reconcile an edited checkpoint, pending draft or revision conflict before retrying. If a guarded save fails, report the unsaved change. Never drop `--auto` to bypass a refusal or mark a task finished as part of memory maintenance.
 
 **After a restart**, reopen the entry, handoff and named evidence. Check the active decisions against their replacements, read any unresolved questions, and recheck permissions against current instructions. Verify an existing summary with the same selection. If a source changed, hold the affected action and explain the mismatch. Resume unrelated work only within the current request.
@@ -62,7 +66,7 @@ python3 -IB scripts/stelline.py pack "$work"
 python3 -IB scripts/stelline.py handoff "$work"
 ```
 
-`init` requires an existing directory. It checks common handoff paths and warns about likely routes in root instructions, but can't infer ownership from prose. If a checklist caused a false alarm, first confirm no other home owns the work. Then `init "$work" --adopt STELLINE-HANDOFF.md` explicitly permits creating the default home. Other adopted paths must already exist. If a pre-existing handoff is approved for adoption, use `init "$work" --adopt HANDOFF.md` **instead** of creating a new one. This adds a blank checkpoint to the chosen note if necessary. Read the original and seed current work from it, never assume idle means done. Don't mix owners: an `icm-route:v1` belongs to the existing continuity suite; use its original commands. Do not change its markers or install over it. `/icm-architect`, `/icm-start`, `/icm-pause`, `/icm-end` remain available where already installed; this kit doesn't register commands.
+`init` requires an existing directory. It checks common handoff paths and warns about likely routes in root instructions, but can't infer ownership from prose. If a checklist caused a false alarm, first confirm no other home owns the work. Then `init "$work" --adopt STELLINE-HANDOFF.md` explicitly permits creating the default home. Other adopted paths must already exist. If a pre-existing handoff is approved for adoption, use `init "$work" --adopt HANDOFF.md` **instead** of creating a new one. This adds a blank checkpoint to the chosen note if necessary. Read the original and seed current work from it, never assume idle means done. Don't mix owners: an `icm-route:v1` belongs to the existing continuity suite; use its original commands. Do not change its markers or install over it. `/icm-architect`, `/icm-start`, `/icm-pause`, `/icm-end` remain available where already installed; Stelline leaves those skills intact. Clients decide which skills appear as slash commands.
 
 `handoff` without flags returns the relative home, evidence paths, current status and revision. Read the home itself for the human instructions. To save, use the revision from **before** editing, not a token silently refreshed after conflict:
 
@@ -105,6 +109,18 @@ python3 -IB scripts/stelline.py handoff "$work" --expect "$review_revision" \
 `--resolved` is needed to clear or replace a saved blocker. `--finish` needs a named `--by` and no blocker. Both `--resolved` and `--by` require the prior file selection. If the files change, inspect and review them again; never just refresh a token. `finished` records a reported decision, not independent proof or publication authority. A changed or unreadable file or an invalid upstream approval makes the result `stale`. A manual checkpoint remains readable but `unverified`.
 
 Writes use a directory lock, a revision comparison and file replacement. These protect cooperating local writers, not a hostile filesystem, synchronization between devices or an unsaved conversation. Setup writes the note first. If interrupted, inspect the note and any `.icm-draft-*` files, preserve work and reconnect the approved note with `--adopt` if the route is absent. On conflict, read both versions and reconcile. Never replay a save blindly.
+
+## Read-only audit
+
+From the trusted kit, run `./stelline audit "$work"` or `python3 -IB scripts/stelline.py audit "$work"`. It checks the same route and evidence as a restart, validates the inline retention block and lists active IDs and kinds, supersession links, changed and unchecked paths, missing or empty files, pending drafts and risks. It does not copy the note into the report.
+
+- **Exit 0:** the structural checks passed. A well-documented blocker can still be open. `ok` never means approved.
+- **Exit 1:** review the reported gaps before relying on the affected work. A new idle checkpoint or one without evidence also needs review.
+- **Exit 2:** the checker could not complete, for example because the route is ambiguous or two facts use one ID. Inspect the originals. Do not initialize or repair during an audit.
+
+`audit --brief` replaces inventories with counts. In the full report, `guards` lists mandatory safeguards, `authority` gives recorded restrictive states, `covered` names the restrictions cited by historical discussions, and `outdated` identifies citations that need another review. Inspect the actual terms with [the guard and history lookups](compaction.md#current-restrictions-and-historical-approvals).
+
+Read the actual evidence, even on exit 0. Compare each active decision and constraint to current instructions and other active facts. Flag incompatible claims, missing reasons, expired permissions, changed sources and downstream work that depends on them. Check terms and dates; do not choose a winner by timestamp. Verify any [separate notes or summary](compaction.md#inspect-save-verify) with the original selection. Without Python, follow the same paths by hand and report which checks remain unverified.
 
 ## Optional checked stages
 
