@@ -22,6 +22,7 @@ RESOURCES = {
                 "icm.py index.py links.py quotes.py viz.py"),
     "references": ("architecture.md bridge.md bundle-from-sources.md compaction.md "
                    "continuity.md core.md forms.md protocol.md system-map.md"),
+    "assets": "stelline-header.jpg",
     "assets/templates": ("CONTEXT.md bundle-schema.md claim.md concept.md context-map-node.md "
                          "context-map-schema.md continuity-entry.md continuity-handoff.md entry.md "
                          "keep-out.txt object.md plan.md process.md questionnaire.md source.md "

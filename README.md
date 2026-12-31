@@ -1,6 +1,4 @@
-# Stelline
-
-**Optimized agent memory for long-running projects.**
+# ![Stelline — Optimized agent memory for long-running projects.](assets/stelline-header.jpg)
 
 Your AI agent uses Stelline to record decisions, constraints and next steps in a Markdown file that stays with your project.
 
